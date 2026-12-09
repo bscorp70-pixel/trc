@@ -1,0 +1,17 @@
+{
+ "name": "TRC · briefings tactiques animés",
+ "short_name": "TRC",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#16181a",
+ "theme_color": "#16181a",
+ "icons": [
+  {
+   "src": "icone.svg",
+   "sizes": "any",
+   "type": "image/svg+xml",
+   "purpose": "any"
+  }
+ ]
+}

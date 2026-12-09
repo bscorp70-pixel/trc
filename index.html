@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TRC · briefings tactiques animés</title>
+<meta name="description" content="Bibliothèque de briefings tactiques animés en 3D : techniques de réaction au contact, sur terrain généré aléatoirement.">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icone.svg">
+<meta name="theme-color" content="#16181a">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;700&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#16181a;--panel:#1d2023;--panel2:#24282b;--ink:#ececea;--muted:#8e9396;--line:rgba(255,255,255,.1);
+ --lead:#e3b23c;--accent:#e3b23c;--enemy:#d8352a;
+ --sans:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+ --cond:'IBM Plex Sans Condensed','Arial Narrow',system-ui,sans-serif;
+ --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;color-scheme:dark}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+.band{display:flex;align-items:center;gap:14px;padding:18px 22px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(22,24,26,.96);backdrop-filter:blur(6px);z-index:5}
+.band svg{width:30px;height:30px;flex:none}
+.unit-name{font-family:var(--cond);font-weight:700;font-size:15px;letter-spacing:.08em;text-transform:uppercase}
+.unit-sub{font-size:12.5px;color:var(--muted);margin-top:2px}
+main{max-width:1180px;margin:0 auto;padding:0 22px 70px}
+.hero{padding:46px 0 30px;border-bottom:1px solid var(--line);max-width:760px}
+.doc{font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin:0 0 10px}
+h1{font-family:var(--cond);font-weight:700;font-size:clamp(30px,5vw,46px);line-height:1.06;margin:0 0 16px;letter-spacing:-.01em}
+.lede{font-size:16px;line-height:1.65;color:#c9cbc8;margin:0}
+h2{font-family:var(--cond);font-weight:700;font-size:14px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:40px 0 16px}
+.grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(290px,1fr))}
+.card{background:var(--panel);border:1px solid var(--line);display:flex;flex-direction:column;text-decoration:none;color:inherit;transition:border-color .15s,transform .15s}
+.card:hover{border-color:var(--muted);transform:translateY(-2px)}
+.card:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.thumb{aspect-ratio:16/10;background:#1c1e20 url('vignettes/fond.svg') center/cover;overflow:hidden;border-bottom:1px solid var(--line)}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.card .in{padding:16px 18px 18px;display:flex;flex-direction:column;gap:10px;flex:1}
+.card h3{font-family:var(--cond);font-weight:700;font-size:21px;margin:0;letter-spacing:.01em}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chips i{font-style:normal;font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);border:1px solid var(--line);padding:3px 7px}
+.card p{margin:0;font-size:14px;line-height:1.6;color:#b9bcb9;flex:1}
+.go{font-family:var(--cond);font-size:14px;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+.go::after{content:' \2192'}
+.notes{display:grid;gap:22px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-top:10px}
+.notes section{border-top:2px solid var(--line);padding-top:14px}
+.notes h4{font-family:var(--cond);font-size:14px;letter-spacing:.06em;text-transform:uppercase;margin:0 0 8px}
+.notes p{margin:0;font-size:13.5px;line-height:1.65;color:#a9adaa}
+.notes code{font-family:var(--mono);font-size:12.5px;color:var(--ink);background:var(--panel2);padding:1px 5px}
+footer{max-width:1180px;margin:0 auto;padding:26px 22px 50px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px;line-height:1.7}
+@media(max-width:600px){.hero{padding:30px 0 22px}}
+</style>
+</head>
+<body>
+<div class="band">
+  <svg viewBox="-15 -15 30 30" aria-hidden="true"><circle r="11" fill="none" stroke="#ececea" stroke-width="1.6"/><path d="M0 -14 L3 0 L0 14 L-3 0 Z" fill="#ececea"/><path d="M-14 0 L0 -2.2 L14 0 L0 2.2 Z" fill="#ececea" opacity=".5"/></svg>
+  <div><div class="unit-name">TRC · Techniques de réaction au contact</div><div class="unit-sub">Briefings animés en 3D</div></div>
+</div>
+<main>
+  <div class="hero">
+    <p class="doc">Instruction · schémas pédagogiques</p>
+    <h1>Les drills, en mouvement,<br>sur un terrain qui change</h1>
+    <p class="lede">Chaque briefing rejoue une technique élémentaire du groupe, étape par étape, sur un terrain tiré au hasard : relief, végétation, bâti et position ennemie ne sont jamais les mêmes. Le déroulé s'adapte au terrain — le côté du débordement, les lignes d'appui, l'ampleur du décalage sont choisis d'après les couverts, les vues et les angles réellement disponibles.</p>
+  </div>
+  <h2>Drills disponibles</h2>
+  <div class="grid">
+    <a class="card" href="drill.html?d=contact">
+      <span class="thumb"><img src="vignettes/contact.jpg" alt="" loading="lazy" onerror="this.remove()"></span>
+      <span class="in">
+        <h3>Contact frontal</h3>
+        <span class="chips"><i>Progression</i><i>Réaction</i><i>Manœuvre</i><i>Assaut</i></span>
+        <p>Le groupe est pris à partie de face. L'équipe au contact fixe l'ennemi, l'autre déborde par le côté que le terrain rend le plus sûr.</p>
+        <span class="go">Ouvrir le briefing</span>
+      </span>
+    </a>
+    <a class="card" href="drill.html?d=repli">
+      <span class="thumb"><img src="vignettes/repli.jpg" alt="" loading="lazy" onerror="this.remove()"></span>
+      <span class="in">
+        <h3>Repli par bonds</h3>
+        <span class="chips"><i>Progression</i><i>Contact</i><i>Rupture</i><i>Regroupement</i></span>
+        <p>Rupture de contact : une équipe tient l'ennemi sous le feu pendant que l'autre décroche, par bonds successifs jusqu'au point de regroupement.</p>
+        <span class="go">Ouvrir le briefing</span>
+      </span>
+    </a>
+    <a class="card" href="drill.html?d=rock">
+      <span class="thumb"><img src="vignettes/rock.jpg" alt="" loading="lazy" onerror="this.remove()"></span>
+      <span class="in">
+        <h3>Rock à droite</h3>
+        <span class="chips"><i>Progression</i><i>Contact</i><i>Rock</i><i>En place</i></span>
+        <p>Le groupe sort de la zone battue en se décalant sur le côté, par bonds alternés, sans jamais cesser le feu, et prend la position d'écharpe.</p>
+        <span class="go">Ouvrir le briefing</span>
+      </span>
+    </a>
+  </div>
+  <h2>Pour s'en servir</h2>
+  <div class="notes">
+    <section><h4>Rejouer le même terrain</h4><p>Chaque carte porte un numéro. En le saisissant dans la case <em>Terrain</em>, on retrouve exactement la même carte — utile pour commenter la même situation avec plusieurs groupes. Le bouton <em>Copier le lien de ce terrain</em> donne une adresse qui ouvre directement ce drill sur cette carte.</p></section>
+    <section><h4>Regarder sous l'angle qu'on veut</h4><p>Trois caméras : <em>Guidée</em> suit le découpage du briefing, <em>Libre</em> laisse tourner autour de l'action à la souris, <em>Vol libre</em> permet de se déplacer sur le terrain au clavier (<code>Z Q S D</code>, <code>A</code> et <code>E</code> pour monter et descendre). La vue <em>Carte</em> montre la même situation à plat, avec courbes de niveau et quadrillage.</p></section>
+    <section><h4>Si ça rame</h4><p>Le terrain est lourd pour les machines modestes. Passer <em>Ombres</em> sur Non et <em>Végétation</em> sur Clairsemée suffit en général à retrouver une animation fluide, sans rien changer au déroulé.</p></section>
+    <section><h4>Hors connexion</h4><p>Après une première visite, le site reste consultable sans réseau. Sur téléphone comme sur PC, le navigateur propose de l'installer comme une application : il s'ouvre alors en plein écran, depuis une icône.</p></section>
+  </div>
+</main>
+<script>if('serviceWorker' in navigator)addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});</script>
+<footer>Schémas pédagogiques destinés à l'instruction : les distances, les durées et les effets sont des ordres de grandeur, pas des valeurs de doctrine. Matériels et silhouettes génériques.</footer>
+</body></html>
