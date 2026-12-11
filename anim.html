@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TRC · essais d'animation</title>
+<meta name="description" content="Bancs d'essai des mouvements : ramper, tir couché, bond.">
+<link rel="icon" href="icone.svg"><meta name="theme-color" content="#16181a">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;700&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#16181a;--panel:#1d2023;--panel2:#24282b;--ink:#ececea;--muted:#8e9396;--line:rgba(255,255,255,.1);--accent:#e3b23c;
+ --sans:'IBM Plex Sans',system-ui,sans-serif;--cond:'IBM Plex Sans Condensed','Arial Narrow',system-ui,sans-serif;--mono:'IBM Plex Mono',ui-monospace,monospace;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);overflow:hidden}
+#view{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}
+#view:active{cursor:grabbing}
+.band{position:fixed;top:0;left:0;right:0;display:flex;align-items:center;gap:14px;padding:12px 20px;background:linear-gradient(#16181aee,#16181a00);z-index:3}
+.unit-name{font-family:var(--cond);font-weight:700;font-size:14px;letter-spacing:.08em;text-transform:uppercase}
+.unit-sub{font-size:12px;color:var(--muted)}
+.band a{margin-left:auto;font-family:var(--cond);font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-decoration:none;border:1px solid var(--line);padding:5px 10px}
+.band a:hover{color:var(--ink)}
+.bar{position:fixed;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding:14px 18px 18px;background:linear-gradient(#16181a00,#16181aee);z-index:3}
+button{font-family:var(--cond);font-size:14px;background:var(--panel2);color:var(--ink);border:1px solid var(--line);padding:7px 13px;cursor:pointer}
+button.on{background:var(--accent);color:#16181a;border-color:transparent;font-weight:700}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hint{position:fixed;left:20px;bottom:64px;font-size:12px;color:var(--muted);font-family:var(--mono);z-index:3}
+.load{position:fixed;inset:0;display:grid;place-items:center;font-family:var(--cond);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);background:var(--bg);z-index:5}
+.note{position:fixed;right:20px;bottom:64px;max-width:330px;font-size:12.5px;line-height:1.55;color:var(--muted);text-align:right;z-index:3}
+@media(max-width:700px){.note{display:none}}
+</style></head>
+<body>
+<div class="band"><div><div class="unit-name">TRC · essais d'animation</div><div class="unit-sub">Trois mouvements fabriqués dans Blender</div></div><a href="./">Sommaire</a></div>
+<canvas id="view"></canvas>
+<div class="load" id="load">Chargement du personnage…</div>
+<div class="hint">Glisser pour tourner · molette pour zoomer</div>
+<p class="note" id="note">Les trois mouvements tournent en boucle, côte à côte. L'arme est accrochée aux mains dans la position de port : sur le ramper, elle suit la main qui la tient.</p>
+<div class="bar" id="bar"></div>
+<script src="lib/three.min.js"></script>
+<script src="lib/GLTFLoader.js"></script>
+<script src="lib/SkeletonUtils.js"></script>
+<script>window.SOLDIER_GEAR_RAW=true;</script>
+<script src="lib/soldier-model.js"></script>
+<script src="lib/gear.js"></script>
+<script>
+(function(){
+'use strict';
+const T=THREE, cv=document.getElementById('view');
+const renderer=new T.WebGLRenderer({canvas:cv,antialias:true});
+renderer.setPixelRatio(Math.min(2,devicePixelRatio)); renderer.shadowMap.enabled=true; renderer.shadowMap.type=T.PCFSoftShadowMap;
+const scene=new T.Scene(); scene.background=new T.Color(0x1b1e20); scene.fog=new T.Fog(0x1b1e20,22,48);
+const cam=new T.PerspectiveCamera(42,1,0.1,200);
+/* lumière : même esprit que les briefings */
+const sun=new T.DirectionalLight(0xfff3dc,1.15); sun.position.set(6,9,4); sun.castShadow=true;
+sun.shadow.mapSize.set(1024,1024); sun.shadow.camera.left=-9; sun.shadow.camera.right=9;
+sun.shadow.camera.top=9; sun.shadow.camera.bottom=-9; sun.shadow.bias=-0.0012; scene.add(sun);
+scene.add(new T.HemisphereLight(0xbfd4e6,0x3a3a2e,0.75));
+const sol=new T.Mesh(new T.PlaneGeometry(60,60),new T.MeshStandardMaterial({color:0x4a4f3e,roughness:1}));
+sol.rotation.x=-Math.PI/2; sol.receiveShadow=true; scene.add(sol);
+const grille=new T.GridHelper(60,60,0x5c6150,0x3f4437); grille.position.y=0.002;
+grille.material.opacity=0.35; grille.material.transparent=true; scene.add(grille);
+
+const ESSAIS=[
+ {clip:'Crawl_Loop',   nom:'Ramper',      x:-3.3, post:'aim', txt:"Reptation : le coude et le genou opposé tirent le corps, le bassin roule d'un côté puis de l'autre. Cycle de 2 s."},
+ {clip:'Prone_Fire',   nom:'Tir couché',  x: 0.0, post:'aim', txt:"Position de tir couché : corps à plat, jambes écartées, buste redressé sur les coudes, tête dégagée. Le souffle fait respirer le buste."},
+ {clip:'Rush_Crouch_Loop',nom:'Bond',     x: 3.3, post:'jog', txt:"Course courbée du bond : buste penché, foulée courte, arme tenue à hauteur de poitrine. Cycle de 0,7 s."}];
+
+let MODEL=null, slots=[], horloge=new T.Clock(), vitesse=1, enMarche=true, avecEquipement=true, focus=-1;
+
+function majTaille(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();}
+addEventListener('resize',majTaille);
+
+/* caméra orbitale simple */
+let az=0.55, el=0.26, dist=8.4, cible=new T.Vector3(0,0.85,0);
+function placeCam(){cam.position.set(cible.x+Math.cos(az)*Math.cos(el)*dist, cible.y+Math.sin(el)*dist, cible.z+Math.sin(az)*Math.cos(el)*dist); cam.lookAt(cible);}
+let drag=null;
+cv.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId);});
+cv.addEventListener('pointermove',e=>{if(!drag)return;az-=(e.clientX-drag[0])*0.008;el=Math.max(0.04,Math.min(1.35,el+(e.clientY-drag[1])*0.006));drag=[e.clientX,e.clientY];placeCam();});
+cv.addEventListener('pointerup',()=>{drag=null;});
+cv.addEventListener('wheel',e=>{e.preventDefault();dist=Math.max(1.6,Math.min(20,dist*(1+Math.sign(e.deltaY)*0.12)));placeCam();},{passive:false});
+
+function etiquette(txt){
+  const c=document.createElement('canvas'); c.width=320; c.height=72; const g=c.getContext('2d');
+  g.font='600 34px "IBM Plex Sans Condensed",Arial,sans-serif'; g.textAlign='center'; g.textBaseline='middle';
+  g.fillStyle='rgba(22,24,26,.72)'; const w=g.measureText(txt).width+34; g.fillRect((320-w)/2,14,w,44);
+  g.fillStyle='#ececea'; g.fillText(txt,160,37);
+  const t=new T.CanvasTexture(c); t.anisotropy=4;
+  const s=new T.Sprite(new T.SpriteMaterial({map:t,transparent:true,depthTest:false})); s.scale.set(1.15,0.26,1); s.renderOrder=9; return s;
+}
+
+function construire(){
+  slots.forEach(s=>scene.remove(s.g)); slots=[];
+  ESSAIS.forEach(e=>{
+    const g=new T.Group(); g.position.x=e.x;
+    const o=T.SkeletonUtils.clone(MODEL.tpl);
+    SoldierGear.skin(o,'ally','FUS','std');
+    /* l'équipement se configure par posture : arme en main ou en bandoulière, et hauteur du corps */
+    const tenue=new T.Group(); tenue.add(o); g.add(tenue);
+    let eq=null;
+    /* nos mouvements sont déjà calés sur le sol : pas de correction de hauteur à appliquer */
+    if(avecEquipement){ eq=SoldierGear.equip(o,'FUS','ally','std'); eq.show(e.post,true); }
+    o.traverse(n=>{if(n.isMesh&&!n.userData.soft)n.castShadow=true;});
+    const lab=etiquette(e.nom); lab.position.y=2.0; g.add(lab); g.userData.lab=lab;
+    scene.add(g);
+    const mx=new T.AnimationMixer(o), a=mx.clipAction(MODEL.clips[e.clip]);
+    a.setLoop(T.LoopRepeat,Infinity); a.play();
+    slots.push({g,mixer:mx,action:a,def:e,eq});
+  });
+}
+
+function boutons(){
+  const bar=document.getElementById('bar'); bar.innerHTML='';
+  const ajout=(txt,fn,on)=>{const b=document.createElement('button');b.textContent=txt;if(on)b.classList.add('on');b.onclick=()=>fn(b);bar.appendChild(b);return b;};
+  ajout('Pause',b=>{enMarche=!enMarche;b.textContent=enMarche?'Pause':'Lecture';b.classList.toggle('on',!enMarche);});
+  ajout('Vitesse 1×',b=>{vitesse=vitesse>=1?0.35:vitesse<0.5?0.6:1;b.textContent='Vitesse '+(vitesse===1?'1':vitesse===0.6?'0,6':'0,35')+'×';});
+  ajout('Équipement',b=>{avecEquipement=!avecEquipement;b.classList.toggle('on',avecEquipement);construire();},true);
+  ESSAIS.forEach((e,i)=>ajout(e.nom,b=>{
+    focus=focus===i?-1:i;
+    [...bar.querySelectorAll('button')].slice(3).forEach((x,k)=>x.classList.toggle('on',k===focus));
+    cible=new T.Vector3(focus<0?0:e.x,focus<0?0.85:0.6,0); dist=focus<0?8.4:3.2;
+    slots.forEach((s,k)=>{if(s.g.userData.lab)s.g.userData.lab.visible=(focus<0||k===focus);}); placeCam();
+    document.getElementById('note').textContent=focus<0?ESSAIS.map(x=>x.nom).join(' · ')+" : les trois mouvements tournent en boucle, côte à côte.":e.txt;
+  }));
+}
+
+function boucle(){
+  requestAnimationFrame(boucle);
+  const dt=horloge.getDelta();
+  if(enMarche) slots.forEach(s=>{s.mixer.update(dt*vitesse); if(s.eq&&s.eq.update) s.eq.update(dt*vitesse);});
+  renderer.render(scene,cam);
+}
+
+const loader=new T.GLTFLoader();
+const bin=Uint8Array.from(atob(window.__SOLDIER_GLB),c=>c.charCodeAt(0));
+loader.parse(bin.buffer,'',gl=>{
+  const clips={}; gl.animations.forEach(a=>clips[a.name]=a);
+  const manque=ESSAIS.map(e=>e.clip).filter(n=>!clips[n]);
+  if(manque.length){document.getElementById('load').textContent='Animation absente du modèle : '+manque.join(', ');return;}
+  SoldierGear.applyPalette('lisible'); SoldierGear.prepare(gl.scene,clips);
+  MODEL={tpl:gl.scene,clips};
+  construire(); boutons(); majTaille(); placeCam();
+  document.getElementById('load').remove();
+  window.__anim={slots,clips,MODEL};
+  boucle();
+},err=>{document.getElementById('load').textContent='Le personnage n\'a pas pu être chargé.';console.error(err);});
+})();
+</script>
+</body></html>
