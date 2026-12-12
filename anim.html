@@ -55,14 +55,13 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   <canvas id="view"></canvas>
   <aside>
     <div class="band"><div class="unit-name">Personnage et mouvements</div>
-      <div class="unit-sub">Corps et animations Quaternius (CC0) · équipement retaillé aux mesures du corps</div>
+      <div class="unit-sub">Corps et animations Quaternius (CC0) · tenue, équipement et armes modelés dans Blender</div>
       <a href="./">Sommaire</a></div>
     <div class="perso">
       <label for="camp">Camp</label><select id="camp"><option value="ally">Allié</option><option value="enemy">Ennemi</option></select>
       <label for="role">Fonction</label><select id="role"></select>
-      <label for="variante">Variante</label><select id="variante"></select>
+      <label for="palette">Couleurs</label><select id="palette"></select>
       <label id="lb">Brassard</label><div class="pastilles" id="brassard" role="group" aria-labelledby="lb"></div>
-      <p class="note" id="note" hidden></p>
     </div>
     <div class="liste" id="liste"></div>
     <div class="pied" id="pied"></div>
@@ -75,21 +74,20 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 <script src="lib/three.min.js"></script>
 <script src="lib/GLTFLoader.js"></script>
 <script src="lib/SkeletonUtils.js"></script>
-<script>window.SOLDIER_GEAR_RAW=true;</script>
-<script src="lib/gear.js"></script>
+<script src="lib/kit.js"></script>
 <script>
 (function(){
 'use strict';
 const T=THREE, cv=document.getElementById('view');
 const renderer=new T.WebGLRenderer({canvas:cv,antialias:true});
-renderer.setPixelRatio(Math.min(2,devicePixelRatio)); renderer.shadowMap.enabled=true; renderer.shadowMap.type=T.PCFSoftShadowMap;
-const scene=new T.Scene(); scene.background=new T.Color(0x1b1e20); scene.fog=new T.Fog(0x1b1e20,14,46);
+renderer.outputEncoding=T.sRGBEncoding; renderer.setPixelRatio(Math.min(2,devicePixelRatio)); renderer.shadowMap.enabled=true; renderer.shadowMap.type=T.PCFSoftShadowMap;
+const scene=new T.Scene(); scene.background=new T.Color(0x23272a); scene.fog=new T.Fog(0x23272a,14,46);
 const cam=new T.PerspectiveCamera(40,1,0.1,200);
-const sun=new T.DirectionalLight(0xfff3dc,1.2); sun.position.set(4,8,5); sun.castShadow=true;
+const sun=new T.DirectionalLight(0xfff3dc,1.7); sun.position.set(4,8,5); sun.castShadow=true;
 sun.shadow.mapSize.set(1024,1024);
 const sh=sun.shadow.camera; sh.left=-5; sh.right=5; sh.top=5; sh.bottom=-5; sun.shadow.bias=-0.0012; scene.add(sun);
-scene.add(new T.HemisphereLight(0xbfd4e6,0x3a3a2e,0.8));
-const sol=new T.Mesh(new T.PlaneGeometry(60,60),new T.MeshStandardMaterial({color:0x4a4f3e,roughness:1}));
+scene.add(new T.HemisphereLight(0xcfe0ee,0x6a6a58,1.0));
+const sol=new T.Mesh(new T.PlaneGeometry(60,60),new T.MeshStandardMaterial({color:0x5f6455,roughness:1}));
 sol.rotation.x=-Math.PI/2; sol.receiveShadow=true; scene.add(sol);
 const grille=new T.GridHelper(60,60,0x5c6150,0x3f4437); grille.position.y=0.002;
 grille.material.opacity=0.3; grille.material.transparent=true; scene.add(grille);
@@ -140,17 +138,13 @@ cv.addEventListener('pointermove',e=>{if(!drag)return;az-=(e.clientX-drag[0])*0.
 cv.addEventListener('pointerup',()=>{drag=null;});
 cv.addEventListener('wheel',e=>{e.preventDefault();dist=Math.max(1.2,Math.min(16,dist*(1+Math.sign(e.deltaY)*0.12)));placeCam();},{passive:false});
 
+let palette='realiste';
 function batir(){
   if(slot){scene.remove(slot.g);slot=null;}
   const g=new T.Group(), o=T.SkeletonUtils.clone(MODEL.tpl);
-  if(tenue){o.traverse(n=>{if(n.isSkinnedMesh){n.frustumCulled=false;const m=MATS.get(n.name);if(m)n.material=m;}});}
-  else SoldierGear.skin(o,camp,role,variante);
-  let eq=null;
-  if(equipe) eq=SoldierGear.equip(o,role,camp,variante,{band:brassard});
-  o.traverse(n=>{if(n.isMesh&&!n.userData.soft)n.castShadow=true;});
+  o.traverse(n=>{if(n.isMesh){n.frustumCulled=false;n.castShadow=true;}});
+  const eq=SoldierKit.habiller(o,{role,camp,palette,brassard});
   g.add(o); scene.add(g);
-  if(chien){scene.remove(chien);chien=null;}
-  if(equipe&&eq&&eq.load.leash){chien=SoldierGear.makeDog({});chien.position.set(0.62,0,0.25);scene.add(chien);}
   slot={g,o,eq,mixer:new T.AnimationMixer(o),action:null,nom:null};
   slot.mixer.addEventListener('finished',()=>suivant());
   if(courant){const n=courant;courant=null;file=[n];suivant(true);}
@@ -165,11 +159,8 @@ function lance(nom,unique,instant){
     a.crossFadeFrom(slot.action,unique||slot.unique?0.22:0.32,allure.test(nom)&&allure.test(slot.nom||''));
   }else if(slot.action&&slot.action!==a)slot.action.stop();
   slot.action=a; slot.nom=nom; slot.unique=!!unique;
-  /* l'arme : dans les mains pour les états Rifle_* et les passages, dans le dos pour le reste de la bibliothèque */
-  if(slot.eq){
-    if(slot.eq.hasWeaponBone&&(/^Rifle_/.test(nom)||unique)){ if(slot.eq.posture!=='hands')slot.eq.inHands(!!instant); }
-    else slot.eq.show('nage',!!instant);
-  }
+  /* le fusil n'a de sens que dans les états armés et leurs passages */
+  slot.eq.arme(/^Rifle_/.test(nom)||unique);
   document.getElementById('hud').innerHTML=nomFr(nom)+'<small>'+nom+' · '+MODEL.clips[nom].duration.toFixed(2)+' s</small>';
 }
 function suivant(instant){ if(!file.length)return; const n=file.shift(); lance(n,file.length>0,instant); }
@@ -214,39 +205,33 @@ function pied(){
   const a=(t,f,on)=>{const b=document.createElement('button');b.textContent=t;if(on)b.classList.add('on');b.onclick=()=>f(b);bar.appendChild(b);};
   a('Pause',b=>{enMarche=!enMarche;b.textContent=enMarche?'Pause':'Lecture';b.classList.toggle('on',!enMarche);});
   a('1×',b=>{vitesse=vitesse>=1?0.35:vitesse<0.5?0.6:1;b.textContent=(vitesse===1?'1':vitesse===0.6?'0,6':'0,35')+'×';});
-  a('Équipement',b=>{equipe=!equipe;b.classList.toggle('on',equipe);batir();},true);
-  a('Tenue',b=>{tenue=!tenue;b.classList.toggle('on',tenue);batir();},true);
 }
 
 function persos(){
-  const sc=document.getElementById('camp'),sr=document.getElementById('role'),sv=document.getElementById('variante'),bb=document.getElementById('brassard'),note=document.getElementById('note');
+  const sc=document.getElementById('camp'),sr=document.getElementById('role'),sp=document.getElementById('palette'),bb=document.getElementById('brassard');
   const remplir=()=>{const F=camp==='enemy'?FONCTIONS_EN:FONCTIONS;sr.innerHTML='';
-    SoldierGear.ROLES[camp].forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=F[k]||k;sr.appendChild(o);});
-    if(!SoldierGear.ROLES[camp].includes(role))role='FUS';sr.value=role;
-    sv.innerHTML='';Object.keys(SoldierGear.VARIANTS).forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=SoldierGear.VARIANTS[k].name;sv.appendChild(o);});
-    sv.disabled=camp==='enemy';if(sv.disabled)variante='std';sv.value=variante;info();};
-  const info=()=>{const t=camp==='enemy'?'':SoldierGear.VARIANTS[variante].info||'';note.textContent=t;note.hidden=!t;};
+    SoldierKit.ROLES[camp].forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=F[k]||k;sr.appendChild(o);});
+    if(!SoldierKit.ROLES[camp].includes(role))role='FUS';sr.value=role;};
+  Object.keys(SoldierKit.PALETTES).forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=SoldierKit.PALETTES[k].name;sp.appendChild(o);});sp.value=palette;
   sc.onchange=()=>{camp=sc.value;remplir();batir();};
   sr.onchange=()=>{role=sr.value;batir();};
-  sv.onchange=()=>{variante=sv.value;info();batir();};
+  sp.onchange=()=>{palette=sp.value;batir();};
   const choix=c=>{brassard=c;bb.querySelectorAll('button').forEach(b=>{const on=b.dataset.c===String(c);b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});
     if(slot&&slot.eq)slot.eq.setBand(c);};
   const p=(c,nom,col)=>{const b=document.createElement('button');b.dataset.c=String(c);b.title=nom;b.setAttribute('aria-label','Brassard '+nom.toLowerCase());
     if(col==null)b.className='aucun';else b.style.setProperty('--c','#'+col.toString(16).padStart(6,'0'));b.onclick=()=>choix(c);bb.appendChild(b);};
-  p(null,'Aucun',null);SoldierGear.BANDS.forEach(a=>p(a[0],a[1],a[2]));
+  p(null,'Aucun',null);SoldierKit.BANDS.forEach(a=>p(a[0],a[1],a[2]));
   remplir();choix(brassard);
-  return {regle:(o)=>{if(o.camp){camp=o.camp;sc.value=camp;}if(o.role)role=o.role;if(o.variante)variante=o.variante;remplir();if('brassard' in o)choix(o.brassard);batir();}};
+  return {regle:(o)=>{if(o.camp){camp=o.camp;sc.value=camp;}if(o.role)role=o.role;if(o.palette){palette=o.palette;sp.value=palette;}remplir();if('brassard' in o)brassard=o.brassard;batir();choix(brassard);}};
 }
 
 function boucle(){requestAnimationFrame(boucle);const dt=horloge.getDelta();
-  if(enMarche&&slot){slot.mixer.update(dt*vitesse); if(slot.eq)slot.eq.update(dt*vitesse);}
-  if(chien)chien.userData.update(enMarche?dt*vitesse:0,/Prone|Crawl/.test(slot.nom||'')?'prone':/Crouch_Idle/.test(slot.nom||'')?'kneel':/Crouch/.test(slot.nom||'')?'crouchWalk':/Walk/.test(slot.nom||'')?'walk':/Jog/.test(slot.nom||'')?'jog':/Sprint/.test(slot.nom||'')?'sprint':'idle');
+  if(enMarche&&slot){slot.mixer.update(dt*vitesse);}
   renderer.render(scene,cam);}
 
-new T.GLTFLoader().load('lib/soldat.glb',gl=>{
+new T.GLTFLoader().load('lib/soldat_kit.glb',gl=>{
   const clips={}; gl.animations.forEach(a=>clips[a.name]=a);
-  MATS=new Map(); gl.scene.traverse(n=>{if(n.isSkinnedMesh)MATS.set(n.name,n.material);});
-  SoldierGear.applyPalette('lisible'); SoldierGear.prepare(gl.scene,clips);
+  gl.scene.traverse(n=>{if(n.isMesh&&n.material){n.material.metalness=Math.min(n.material.metalness,0.3);n.material.roughness=Math.max(n.material.roughness,0.6);}});
   MODEL={tpl:gl.scene,clips};
   const ui=persos(); batir(); listeClips(); barreEtats(); pied(); taille(); placeCam();
   jouer('Rifle_Idle_Loop');
