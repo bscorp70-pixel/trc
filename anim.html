@@ -28,17 +28,16 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media(max-width:700px){.note{display:none}}
 </style></head>
 <body>
-<div class="band"><div><div class="unit-name">TRC · essais d'animation</div><div class="unit-sub">Trois mouvements fabriqués dans Blender</div></div><a href="./">Sommaire</a></div>
+<div class="band"><div><div class="unit-name">TRC · essais d'animation</div><div class="unit-sub">Trois mouvements fabriqués dans Blender · nouveau corps Quaternius (CC0)</div></div><a href="./">Sommaire</a></div>
 <canvas id="view"></canvas>
 <div class="load" id="load">Chargement du personnage…</div>
 <div class="hint">Glisser pour tourner · molette pour zoomer</div>
-<p class="note" id="note">Les trois mouvements tournent en boucle, côte à côte. L'arme est accrochée aux mains dans la position de port : sur le ramper, elle suit la main qui la tient.</p>
+<p class="note" id="note">Les trois mouvements tournent en boucle, côte à côte. Treillis et rangers sont peints sur le corps ; le gilet, le casque, le sac et l'arme viennent par-dessus.</p>
 <div class="bar" id="bar"></div>
 <script src="lib/three.min.js"></script>
 <script src="lib/GLTFLoader.js"></script>
 <script src="lib/SkeletonUtils.js"></script>
 <script>window.SOLDIER_GEAR_RAW=true;</script>
-<script src="lib/soldier-model.js"></script>
 <script src="lib/gear.js"></script>
 <script>
 (function(){
@@ -63,7 +62,7 @@ const ESSAIS=[
  {clip:'Prone_Fire',   nom:'Tir couché',  x: 0.0, post:'aim', txt:"Position de tir couché : corps à plat, jambes écartées, buste redressé sur les coudes, tête dégagée. Le souffle fait respirer le buste."},
  {clip:'Rush_Crouch_Loop',nom:'Bond',     x: 3.3, post:'jog', txt:"Course courbée du bond : buste penché, foulée courte, arme tenue à hauteur de poitrine. Cycle de 0,7 s."}];
 
-let MODEL=null, slots=[], horloge=new T.Clock(), vitesse=1, enMarche=true, avecEquipement=true, focus=-1;
+let MODEL=null, MATS=null, peauReelle=true, slots=[], horloge=new T.Clock(), vitesse=1, enMarche=true, avecEquipement=true, focus=-1;
 
 function majTaille(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();}
 addEventListener('resize',majTaille);
@@ -91,7 +90,9 @@ function construire(){
   ESSAIS.forEach(e=>{
     const g=new T.Group(); g.position.x=e.x;
     const o=T.SkeletonUtils.clone(MODEL.tpl);
-    SoldierGear.skin(o,'ally','FUS','std');
+    /* soit la peau du modèle d'origine, soit les couleurs lisibles des briefings */
+    if(peauReelle){o.traverse(n=>{if(n.isSkinnedMesh){n.frustumCulled=false;n.castShadow=true;const m=MATS.get(n.name);if(m)n.material=m;}});}
+    else SoldierGear.skin(o,'ally','FUS','std');
     /* l'équipement se configure par posture : arme en main ou en bandoulière, et hauteur du corps */
     const tenue=new T.Group(); tenue.add(o); g.add(tenue);
     let eq=null;
@@ -112,9 +113,10 @@ function boutons(){
   ajout('Pause',b=>{enMarche=!enMarche;b.textContent=enMarche?'Pause':'Lecture';b.classList.toggle('on',!enMarche);});
   ajout('Vitesse 1×',b=>{vitesse=vitesse>=1?0.35:vitesse<0.5?0.6:1;b.textContent='Vitesse '+(vitesse===1?'1':vitesse===0.6?'0,6':'0,35')+'×';});
   ajout('Équipement',b=>{avecEquipement=!avecEquipement;b.classList.toggle('on',avecEquipement);construire();},true);
+  ajout('Tenue',b=>{peauReelle=!peauReelle;b.classList.toggle('on',peauReelle);construire();},true);
   ESSAIS.forEach((e,i)=>ajout(e.nom,b=>{
     focus=focus===i?-1:i;
-    [...bar.querySelectorAll('button')].slice(3).forEach((x,k)=>x.classList.toggle('on',k===focus));
+    [...bar.querySelectorAll('button')].slice(4).forEach((x,k)=>x.classList.toggle('on',k===focus));
     cible=new T.Vector3(focus<0?0:e.x,focus<0?0.85:0.6,0); dist=focus<0?8.4:3.2;
     slots.forEach((s,k)=>{if(s.g.userData.lab)s.g.userData.lab.visible=(focus<0||k===focus);}); placeCam();
     document.getElementById('note').textContent=focus<0?ESSAIS.map(x=>x.nom).join(' · ')+" : les trois mouvements tournent en boucle, côte à côte.":e.txt;
@@ -129,18 +131,18 @@ function boucle(){
 }
 
 const loader=new T.GLTFLoader();
-const bin=Uint8Array.from(atob(window.__SOLDIER_GLB),c=>c.charCodeAt(0));
-loader.parse(bin.buffer,'',gl=>{
+loader.load('lib/soldat-corps2.glb?v=2',gl=>{
   const clips={}; gl.animations.forEach(a=>clips[a.name]=a);
   const manque=ESSAIS.map(e=>e.clip).filter(n=>!clips[n]);
   if(manque.length){document.getElementById('load').textContent='Animation absente du modèle : '+manque.join(', ');return;}
   SoldierGear.applyPalette('lisible'); SoldierGear.prepare(gl.scene,clips);
+  MATS=new Map(); gl.scene.traverse(n=>{if(n.isSkinnedMesh)MATS.set(n.name,n.material);});
   MODEL={tpl:gl.scene,clips};
   construire(); boutons(); majTaille(); placeCam();
   document.getElementById('load').remove();
   window.__anim={slots,clips,MODEL};
   boucle();
-},err=>{document.getElementById('load').textContent='Le personnage n\'a pas pu être chargé.';console.error(err);});
+},undefined,err=>{document.getElementById('load').textContent='Le personnage n\'a pas pu être chargé.';console.error(err);});
 })();
 </script>
 </body></html>
