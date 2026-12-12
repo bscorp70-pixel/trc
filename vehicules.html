@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TRC · véhicules</title>
+<meta name="description" content="Les véhicules modelés en 3D, avec leurs parties mobiles.">
+<link rel="icon" href="icone.svg"><meta name="theme-color" content="#16181a">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;700&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#16181a;--panel:#1d2023;--panel2:#24282b;--ink:#ececea;--muted:#8e9396;--line:rgba(255,255,255,.1);--accent:#e3b23c;
+ --sans:'IBM Plex Sans',system-ui,sans-serif;--cond:'IBM Plex Sans Condensed','Arial Narrow',system-ui,sans-serif;--mono:'IBM Plex Mono',ui-monospace,monospace;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);overflow:hidden}
+.wrap{display:grid;grid-template-columns:1fr 272px;height:100vh}
+#view{display:block;width:100%;height:100vh;touch-action:none;cursor:grab}
+#view:active{cursor:grabbing}
+aside{border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+.band{padding:14px 16px;border-bottom:1px solid var(--line)}
+.unit-name{font-family:var(--cond);font-weight:700;font-size:14px;letter-spacing:.07em;text-transform:uppercase}
+.unit-sub{font-size:12px;color:var(--muted);margin-top:2px;line-height:1.45}
+.band a{display:inline-block;margin-top:8px;font-family:var(--cond);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-decoration:none;border:1px solid var(--line);padding:4px 9px}
+.band a:hover{color:var(--ink)}
+.liste{overflow-y:auto;flex:1;padding:6px 0 14px;min-height:0}
+h3{font-family:var(--cond);font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin:14px 16px 6px}
+.liste button{display:block;width:100%;text-align:left;background:none;border:0;border-left:2px solid transparent;color:#c9cbc8;font-family:var(--mono);font-size:12px;padding:5px 16px;cursor:pointer}
+.liste button:hover{background:var(--panel2);color:var(--ink)}
+.liste button.on{border-left-color:var(--accent);background:var(--panel2);color:var(--ink);font-weight:500}
+.liste button i{font-style:normal;color:var(--muted);float:right}
+.perso{padding:10px 16px 12px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:74px 1fr;gap:6px 8px;align-items:center}
+.perso label{font-family:var(--cond);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.perso select{width:100%;background:var(--panel2);color:var(--ink);border:1px solid var(--line);font-family:var(--sans);font-size:13px;padding:5px 6px}
+.pastilles{display:flex;flex-wrap:wrap;gap:5px}
+.pastilles button{width:22px;height:22px;border-radius:50%;border:2px solid transparent;padding:0;cursor:pointer;background:var(--c);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
+.pastilles button.aucun{background:none;position:relative}
+.pastilles button.aucun::after{content:"";position:absolute;left:3px;right:3px;top:8px;height:2px;background:var(--muted);transform:rotate(-45deg)}
+.pastilles button.on{border-color:var(--accent)}
+.note{grid-column:1/-1;font-size:11.5px;line-height:1.45;color:var(--muted);margin:2px 0 0}
+.pied{border-top:1px solid var(--line);padding:10px 12px;display:flex;flex-wrap:wrap;gap:6px}
+.pied button{font-family:var(--cond);font-size:13px;background:var(--panel2);color:var(--ink);border:1px solid var(--line);padding:6px 10px;cursor:pointer}
+.pied button.on{background:var(--accent);color:#16181a;border-color:transparent;font-weight:700}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hud{position:fixed;left:20px;top:16px;font-family:var(--cond);font-size:22px;pointer-events:none}
+.hud small{display:block;font-family:var(--mono);font-size:11.5px;color:var(--muted);margin-top:3px}
+.etats{position:fixed;left:20px;top:78px;display:flex;flex-wrap:wrap;gap:6px;max-width:min(560px,calc(100vw - 320px))}
+.etats button{font-family:var(--cond);font-size:13px;background:rgba(36,40,43,.86);color:var(--ink);border:1px solid var(--line);padding:6px 11px;cursor:pointer}
+.etats button.on{background:var(--accent);color:#16181a;border-color:transparent;font-weight:700}
+.etats.spe{top:auto;bottom:44px}
+.etats.spe button.on{background:#7fb2d9}
+.etats span{flex-basis:100%;font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+@media(max-width:760px){.etats{top:64px;max-width:calc(100vw - 30px)}}
+.hint{position:fixed;left:20px;bottom:16px;font-size:11.5px;color:var(--muted);font-family:var(--mono)}
+.load{position:fixed;inset:0;display:grid;place-items:center;font-family:var(--cond);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);background:var(--bg);z-index:5}
+@media(max-width:760px){.wrap{grid-template-columns:1fr;grid-template-rows:1fr 46vh}#view{height:54vh}.hint{display:none}}
+.regl{padding:10px 16px 12px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:86px 1fr;gap:8px 8px;align-items:center}
+.regl label{font-family:var(--cond);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.regl input[type=range]{width:100%;accent-color:var(--accent)}
+.regl button{justify-self:start;background:var(--panel2);color:var(--ink);border:1px solid var(--line);font-family:var(--cond);font-size:13px;letter-spacing:.04em;padding:5px 12px;cursor:pointer}
+.regl button.on{background:var(--accent);color:#16181a;border-color:var(--accent)}
+.fiche{padding:10px 16px;font-size:12.5px;line-height:1.5;color:var(--muted);border-bottom:1px solid var(--line)}
+</style></head>
+<body>
+<div class="wrap">
+  <canvas id="view"></canvas>
+  <aside>
+    <div class="band"><div class="unit-name">Véhicules</div>
+      <div class="unit-sub">Modelés dans Blender · roues, direction, portières, tourelle et arme articulées</div>
+      <a href="./">Sommaire</a></div>
+    <div class="perso">
+      <label for="palette">Couleurs</label><select id="palette"><option value="realiste">Réaliste</option><option value="lisible">Lisibilité</option></select>
+    </div>
+    <div class="regl" id="regl"></div>
+    <div class="fiche" id="fiche"></div>
+    <div class="liste" id="liste"></div>
+  </aside>
+</div>
+<div class="hud" id="hud"></div>
+<div class="hint">Glisser pour tourner · molette pour zoomer</div>
+<script src="lib/three.min.js"></script>
+<script src="lib/GLTFLoader.js"></script>
+<script src="lib/vehicules.js"></script>
+<script>
+"use strict";
+const T=THREE, cv=document.getElementById('view');
+const renderer=new T.WebGLRenderer({canvas:cv,antialias:true}); renderer.outputEncoding=T.sRGBEncoding; renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1)); renderer.shadowMap.enabled=true; renderer.shadowMap.type=T.PCFSoftShadowMap;
+const scene=new T.Scene(); scene.background=new T.Color(0x23272a); scene.fog=new T.Fog(0x23272a,40,120);
+const cam=new T.PerspectiveCamera(36,1,0.1,300);
+scene.add(new T.HemisphereLight(0xcfe0ee,0x6a6a58,1.0));
+const sun=new T.DirectionalLight(0xfff3dc,1.5); sun.position.set(9,16,7); sun.castShadow=true; sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-16,right:16,top:16,bottom:-16,near:1,far:60}); sun.shadow.bias=-0.0006; scene.add(sun);
+const sol=new T.Mesh(new T.CircleGeometry(60,48),new T.MeshStandardMaterial({color:0x4d5246,roughness:1})); sol.rotation.x=-Math.PI/2; sol.receiveShadow=true; scene.add(sol);
+const grille=new T.GridHelper(60,60,0x3a3f42,0x30353a); grille.position.y=0.003; scene.add(grille);
+let az=2.3, el=0.22, dist=13, cible=new T.Vector3(0,1.0,0);
+function placeCam(){cam.position.set(cible.x+Math.cos(az)*Math.cos(el)*dist,cible.y+Math.sin(el)*dist,cible.z+Math.sin(az)*Math.cos(el)*dist);cam.lookAt(cible);}
+let drag=null;
+cv.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId);});
+cv.addEventListener('pointermove',e=>{if(!drag)return;az-=(e.clientX-drag[0])*0.008;el=Math.max(-0.05,Math.min(1.45,el+(e.clientY-drag[1])*0.006));drag=[e.clientX,e.clientY];placeCam();});
+cv.addEventListener('pointerup',()=>{drag=null;});
+cv.addEventListener('wheel',e=>{e.preventDefault();dist=Math.max(3,Math.min(70,dist*(1+Math.sign(e.deltaY)*0.12)));placeCam();},{passive:false});
+function taille(){const w=cv.clientWidth,h=cv.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();}
+window.addEventListener('resize',taille);
+
+let V=null, courant=null, palette='realiste';
+const E={roule:0,braque:0,portes:0,tourelle:0,site:0,rotor:0};          // réglages : cibles, la boucle y amène le véhicule en douceur
+function charger(id){
+  courant=id; document.querySelectorAll('.liste button').forEach(b=>b.classList.toggle('on',b.dataset.id===id));
+  Vehicules.charger(id,{palette},v=>{ if(courant!==id)return; if(V)scene.remove(V.racine); V=v; scene.add(v.racine);
+    const c=Vehicules.CATALOGUE.find(x=>x.id===id); document.getElementById('hud').innerHTML=c.nom+'<small>'+c.camp+'</small>';
+    document.getElementById('fiche').textContent=c.fiche||''; dist=c.recul||13; cible.y=c.haut||1.0; placeCam(); reglages(); });
+}
+function reglages(){
+  const g=document.getElementById('regl'); g.innerHTML='';
+  const curseur=(nom,cle,min,max,pas)=>{const l=document.createElement('label');l.textContent=nom;const i=document.createElement('input');i.type='range';i.min=min;i.max=max;i.step=pas;i.value=E[cle];i.setAttribute('aria-label',nom);i.oninput=()=>{E[cle]=+i.value;};g.append(l,i);};
+  const bascule=(nom,cle,oui,non)=>{const l=document.createElement('label');l.textContent=nom;const b=document.createElement('button');const maj=()=>{b.textContent=E[cle]?oui:non;b.classList.toggle('on',!!E[cle]);b.setAttribute('aria-pressed',!!E[cle]);};b.onclick=()=>{E[cle]=E[cle]?0:1;maj();};maj();g.append(l,b);};
+  if(V.roues.length)curseur('Vitesse','roule',-10,25,1);
+  if(V.direction.length)curseur('Braquage','braque',-30,30,1);
+  if(V.portes.length)bascule('Portières','portes','Ouvertes','Fermées');
+  if(V.tourelles.length)curseur('Tourelle','tourelle',-180,180,1);
+  if(V.armes.length)curseur('Site de l\'arme','site',-10,45,1);
+  if(V.rotors.length)bascule('Rotors','rotor','En marche','À l\'arrêt');
+}
+function liste(){
+  const L=document.getElementById('liste'); let fam=null;
+  Vehicules.CATALOGUE.forEach(c=>{ if(c.famille!==fam){fam=c.famille;const h=document.createElement('h3');h.textContent=fam;L.appendChild(h);}
+    const b=document.createElement('button');b.dataset.id=c.id;b.innerHTML=c.nom+'<i>'+c.camp+'</i>';b.onclick=()=>charger(c.id);L.appendChild(b); });
+}
+document.getElementById('palette').onchange=e=>{palette=e.target.value;if(courant)charger(courant);};
+const horloge=new T.Clock();
+function boucle(){ const dt=Math.min(0.05,horloge.getDelta()); if(V)V.maj(dt,E); renderer.render(scene,cam); requestAnimationFrame(boucle); }
+liste(); taille(); placeCam(); charger(Vehicules.CATALOGUE[0].id); boucle();
+window.__veh={charger,E,v:()=>V,vue:(a,e,d,y)=>{az=a;el=e;dist=d;cible.y=y;placeCam();}};
+</script>
+</body></html>
