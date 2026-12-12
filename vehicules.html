@@ -113,7 +113,7 @@ function reglages(){
   const bascule=(nom,cle,oui,non)=>{const l=document.createElement('label');l.textContent=nom;const b=document.createElement('button');const maj=()=>{b.textContent=E[cle]?oui:non;b.classList.toggle('on',!!E[cle]);b.setAttribute('aria-pressed',!!E[cle]);};b.onclick=()=>{E[cle]=E[cle]?0:1;maj();};maj();g.append(l,b);};
   if(V.roues.length)curseur('Vitesse','roule',-10,25,1);
   if(V.direction.length)curseur('Braquage','braque',-30,30,1);
-  if(V.portes.length)bascule('Portières','portes','Ouvertes','Fermées');
+  if(V.portes.length)bascule(V.portes.some(p=>p.axe==='x')&&V.portes.length===1?'Rampe':'Ouvrants','portes','Ouverts','Fermés');
   if(V.tourelles.length)curseur('Tourelle','tourelle',-180,180,1);
   if(V.armes.length)curseur('Site de l\'arme','site',-10,45,1);
   if(V.rotors.length)bascule('Rotors','rotor','En marche','À l\'arrêt');
