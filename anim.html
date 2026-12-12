@@ -60,6 +60,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
     <div class="perso">
       <label for="camp">Camp</label><select id="camp"><option value="ally">Allié</option><option value="enemy">Ennemi</option></select>
       <label for="role">Fonction</label><select id="role"></select>
+      <label for="variante">Variante</label><select id="variante"></select>
       <label for="palette">Couleurs</label><select id="palette"></select>
       <label id="lb">Brassard</label><div class="pastilles" id="brassard" role="group" aria-labelledby="lb"></div>
     </div>
@@ -75,6 +76,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 <script src="lib/GLTFLoader.js"></script>
 <script src="lib/SkeletonUtils.js"></script>
 <script src="lib/kit.js"></script>
+<script src="lib/gear.js"></script>
 <script>
 (function(){
 'use strict';
@@ -139,15 +141,22 @@ cv.addEventListener('pointerup',()=>{drag=null;});
 cv.addEventListener('wheel',e=>{e.preventDefault();dist=Math.max(1.2,Math.min(16,dist*(1+Math.sign(e.deltaY)*0.12)));placeCam();},{passive:false});
 
 let palette='realiste';
+const etatDe=(nom,unique)=>/^Rifle_/.test(nom)||unique?'mains':/^Pistol/.test(nom)?'pistolet':/^Swim/.test(nom)?'nage':'dos';
 function batir(){
   if(slot){scene.remove(slot.g);slot=null;}
   const g=new T.Group(), o=T.SkeletonUtils.clone(MODEL.tpl);
   o.traverse(n=>{if(n.isMesh){n.frustumCulled=false;n.castShadow=true;}});
-  const eq=SoldierKit.habiller(o,{role,camp,palette,brassard});
+  const eq=SoldierKit.habiller(o,{role,camp,palette,brassard,variante});
   g.add(o); scene.add(g);
+  if(chien){scene.remove(chien);chien=null;}
+  if(eq.pieces.includes('laisse')&&window.SoldierGear){chien=SoldierGear.makeDog({});chien.position.set(0.62,0,0.25);scene.add(chien);}
   slot={g,o,eq,mixer:new T.AnimationMixer(o),action:null,nom:null};
   slot.mixer.addEventListener('finished',()=>suivant());
-  if(courant){const n=courant;courant=null;file=[n];suivant(true);}
+  /* sans arme d'épaule, les états armés n'ont pas de sens : on passe au pistolet */
+  if(!eq.aArme&&courant&&/^Rifle_/.test(courant))courant='Pistol_Idle_Loop';
+  if(courant){const n=courant;courant=null;file=[n];suivant(true);
+    document.querySelectorAll('.liste button,.etats button').forEach(b=>b.classList.toggle('on',b.dataset.n===n));courant=n;}
+  const be=document.getElementById('etats');if(be)be.style.display=eq.aArme?'':'none';
 }
 
 /* un clip en remplace un autre par fondu ; entre deux allures, les foulées restent calées */
@@ -160,7 +169,7 @@ function lance(nom,unique,instant){
   }else if(slot.action&&slot.action!==a)slot.action.stop();
   slot.action=a; slot.nom=nom; slot.unique=!!unique;
   /* le fusil n'a de sens que dans les états armés et leurs passages */
-  slot.eq.arme(/^Rifle_/.test(nom)||unique);
+  slot.eq.pose(etatDe(nom,unique&&/^Rifle_/.test(courant||'')));
   document.getElementById('hud').innerHTML=nomFr(nom)+'<small>'+nom+' · '+MODEL.clips[nom].duration.toFixed(2)+' s</small>';
 }
 function suivant(instant){ if(!file.length)return; const n=file.shift(); lance(n,file.length>0,instant); }
@@ -209,12 +218,15 @@ function pied(){
 
 function persos(){
   const sc=document.getElementById('camp'),sr=document.getElementById('role'),sp=document.getElementById('palette'),bb=document.getElementById('brassard');
+  const sv=document.getElementById('variante');Object.keys(SoldierKit.VARIANTES).forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=SoldierKit.VARIANTES[k].nom;sv.appendChild(o);});
+  const varOk=()=>{sv.disabled=camp==='enemy'||SoldierKit.SANS_VARIANTE.includes(role);if(sv.disabled)variante='std';sv.value=variante;};
+  sv.onchange=()=>{variante=sv.value;batir();};
   const remplir=()=>{const F=camp==='enemy'?FONCTIONS_EN:FONCTIONS;sr.innerHTML='';
     SoldierKit.ROLES[camp].forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=F[k]||k;sr.appendChild(o);});
-    if(!SoldierKit.ROLES[camp].includes(role))role='FUS';sr.value=role;};
+    if(!SoldierKit.ROLES[camp].includes(role))role='FUS';sr.value=role;varOk();};
   Object.keys(SoldierKit.PALETTES).forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=SoldierKit.PALETTES[k].name;sp.appendChild(o);});sp.value=palette;
   sc.onchange=()=>{camp=sc.value;remplir();batir();};
-  sr.onchange=()=>{role=sr.value;batir();};
+  sr.onchange=()=>{role=sr.value;varOk();batir();};
   sp.onchange=()=>{palette=sp.value;batir();};
   const choix=c=>{brassard=c;bb.querySelectorAll('button').forEach(b=>{const on=b.dataset.c===String(c);b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});
     if(slot&&slot.eq)slot.eq.setBand(c);};
@@ -222,11 +234,13 @@ function persos(){
     if(col==null)b.className='aucun';else b.style.setProperty('--c','#'+col.toString(16).padStart(6,'0'));b.onclick=()=>choix(c);bb.appendChild(b);};
   p(null,'Aucun',null);SoldierKit.BANDS.forEach(a=>p(a[0],a[1],a[2]));
   remplir();choix(brassard);
-  return {regle:(o)=>{if(o.camp){camp=o.camp;sc.value=camp;}if(o.role)role=o.role;if(o.palette){palette=o.palette;sp.value=palette;}remplir();if('brassard' in o)brassard=o.brassard;batir();choix(brassard);}};
+  return {regle:(o)=>{if(o.camp){camp=o.camp;sc.value=camp;}if(o.role)role=o.role;if(o.palette){palette=o.palette;sp.value=palette;}if(o.variante)variante=o.variante;remplir();if('brassard' in o)brassard=o.brassard;batir();choix(brassard);}};
 }
 
 function boucle(){requestAnimationFrame(boucle);const dt=horloge.getDelta();
-  if(enMarche&&slot){slot.mixer.update(dt*vitesse);}
+  if(enMarche&&slot)slot.mixer.update(dt*vitesse);
+  if(slot)slot.eq.update();
+  if(chien){const n=slot.nom||'';chien.userData.update(enMarche?dt*vitesse:0,/Prone|Crawl/.test(n)?'prone':/Crouch_Idle/.test(n)?'kneel':/Crouch/.test(n)?'crouchWalk':/Walk/.test(n)?'walk':/Jog/.test(n)?'jog':/Sprint/.test(n)?'sprint':'idle');}
   renderer.render(scene,cam);}
 
 new T.GLTFLoader().load('lib/soldat_kit.glb',gl=>{
