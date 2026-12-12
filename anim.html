@@ -151,10 +151,10 @@ function poseBlesse(oui){
   if(!oui)return;
   const g=new T.Group(),o=T.SkeletonUtils.clone(MODEL.tpl);o.traverse(n=>{if(n.isMesh){n.frustumCulled=false;n.castShadow=true;}});
   const eq=SoldierKit.habiller(o,{role:'PAX',camp,palette});eq.pose('sans');
-  const mx=new T.AnimationMixer(o),a=mx.clipAction(MODEL.clips.Death01);a.setLoop(T.LoopOnce,1);a.clampWhenFinished=true;a.play();mx.setTime(MODEL.clips.Death01.duration-0.02);
+  const mx=new T.AnimationMixer(o);mx.clipAction(MODEL.clips.Spe_Blesse_Loop).play();
   g.add(o);g.position.set(BLESSE[0],0,BLESSE[1]);g.rotation.y=BLESSE[2];scene.add(g);blesse={g,mx};
 }
-const BLESSE=[1.0,0.52,Math.PI/2];
+const BLESSE=[0.33,0.52,Math.PI/2];
 const etatDe=(nom,unique)=>/^Rifle_/.test(nom)||unique?'mains':/^Pistol/.test(nom)?'pistolet':/^Swim/.test(nom)?'nage':'dos';
 function batir(){
   if(slot){scene.remove(slot.g);slot=null;}
@@ -263,6 +263,45 @@ function persos(){
   return {regle:(o)=>{if(o.camp){camp=o.camp;sc.value=camp;}if(o.role)role=o.role;if(o.palette){palette=o.palette;sp.value=palette;}if(o.variante)variante=o.variante;remplir();if('brassard' in o)brassard=o.brassard;batir();choix(brassard);}};
 }
 
+/* ---------- effets de tir : douilles éjectées, fumée à la bouche, souffle du lanceur ---------- */
+const FX={L:[],geoD:new T.BoxGeometry(0.008,0.008,0.024),matD:new T.MeshStandardMaterial({color:0xb08a3a,roughness:0.4,metalness:0.6}),geoF:new T.SphereGeometry(1,8,6),
+  matF(c,o){return new T.MeshBasicMaterial({color:c,transparent:true,opacity:o,depthWrite:false});},
+  ajoute(m,p){scene.add(m);FX.L.push(Object.assign({m,age:0},p));},
+  douille(pos,vit){const m=new T.Mesh(FX.geoD,FX.matD);m.position.copy(pos);m.castShadow=true;FX.ajoute(m,{v:vit,vie:0.9,g:9.8,rot:new T.Vector3(Math.random()*20,Math.random()*20,Math.random()*20)});},
+  bouffee(pos,vit,r0,r1,vie,c,o){const m=new T.Mesh(FX.geoF,FX.matF(c||0xcfd2d4,o||0.5));m.position.copy(pos);m.scale.setScalar(r0);m.renderOrder=6;FX.ajoute(m,{v:vit,vie,r0,r1,o:o||0.5,frein:3});},
+  maj(dt){for(let i=FX.L.length-1;i>=0;i--){const e=FX.L[i];e.age+=dt;const k=e.age/e.vie;
+      if(k>=1){scene.remove(e.m);if(e.m.material!==FX.matD)e.m.material.dispose();FX.L.splice(i,1);continue;}
+      if(e.g){e.v.y-=e.g*dt;e.m.position.addScaledVector(e.v,dt);e.m.rotation.x+=e.rot.x*dt;e.m.rotation.z+=e.rot.z*dt;if(e.m.position.y<0.006){e.m.position.y=0.006;e.v.set(e.v.x*0.3,Math.abs(e.v.y)*0.25,e.v.z*0.3);e.rot.multiplyScalar(0.3);}}
+      else{e.v.multiplyScalar(Math.max(0,1-e.frein*dt));e.v.y+=0.5*dt;e.m.position.addScaledVector(e.v,dt);e.m.scale.setScalar(e.r0+(e.r1-e.r0)*Math.sqrt(k));e.m.material.opacity=e.o*(1-k)*(1-k);}}},
+  vide(){FX.L.forEach(e=>scene.remove(e.m));FX.L.length=0;}};
+const fxM=new T.Matrix4(),fxR=new T.Matrix3(),fxP=new T.Vector3();
+const duRepere=(os,p)=>fxP.set(p[0],p[1],p[2]).applyMatrix4(os.matrixWorld).clone();
+const dirRepere=(os,d)=>new T.Vector3(d[0],d[1],d[2]).transformDirection(os.matrixWorld);
+let phasePrec=0;
+function effets(dt){
+  const act=slot&&slot.eq.action,a=slot&&slot.action,eq=slot&&slot.eq;
+  if(act&&a&&enMarche&&eq.osArme){const os=eq.osArme,dur=a.getClip().duration;
+    if(act.feu&&eq.bouche){const ph=(a.time%(8/24))/(8/24);
+      if(ph<phasePrec){slot.o.updateMatrixWorld(true);
+        FX.douille(duRepere(os,[0.024,0.05,0.058]),dirRepere(os,[1,-0.25,0.9]).multiplyScalar(1.7+Math.random()*0.6));
+        const b=duRepere(os,eq.bouche),d=dirRepere(os,[0,1,0]);
+        for(let k=0;k<2;k++)FX.bouffee(b.clone().addScaledVector(d,0.05+k*0.08),d.clone().multiplyScalar(0.9+Math.random()*0.6),0.025,0.13+Math.random()*0.06,0.7,0x8e9296,0.6);}
+      phasePrec=ph;}
+    else if(act.depart&&eq.tube){const ph=a.time/dur,t0=act.depart;
+      if(phasePrec<t0&&ph>=t0){slot.o.updateMatrixWorld(true);const tb=eq.tube,av=duRepere(os,[tb.x,tb.av,tb.z]),ar=duRepere(os,[tb.x,tb.ar,tb.z]),d=dirRepere(os,[0,1,0]);
+        FX.bouffee(av.clone().addScaledVector(d,0.15),d.clone().multiplyScalar(1.5),0.12,0.32,0.14,0xffc24a,0.95);                           // éclair à la bouche
+        for(let k=0;k<5;k++)FX.bouffee(av.clone().addScaledVector(d,0.1+k*0.12),d.clone().multiplyScalar(2+k*1.2),0.07,0.34+k*0.06,1.1+k*0.14,0x878b8f,0.62);
+        FX.bouffee(ar.clone().addScaledVector(d,-0.2),d.clone().multiplyScalar(-3),0.15,0.5,0.16,0xffb23a,0.9);                             // souffle arrière
+        for(let k=0;k<9;k++){const v=d.clone().multiplyScalar(-(4+k*1.6));v.x+=(Math.random()-0.5)*1.2;v.y+=(Math.random()-0.5)*0.8;v.z+=(Math.random()-0.5)*1.2;
+          FX.bouffee(ar.clone().addScaledVector(d,-0.15-k*0.1),v,0.09,0.5+k*0.08,1.3+k*0.14,0x7d8185,0.62);}}
+      phasePrec=ph;}
+    else phasePrec=0;
+    /* rechargement : le chargeur quitte l'arme, passe dans la main, un autre revient */
+    if(act.recharge){const t=a.time/dur,P=eq.P;if(P.chargeur_arme)P.chargeur_arme.visible=t<0.30||t>0.765;if(P.chargeur_main)P.chargeur_main.visible=(t>0.27&&t<0.5)||(t>0.57&&t<0.775);}
+  }
+  FX.maj(dt);
+}
+
 function boucle(){requestAnimationFrame(boucle);const dt=horloge.getDelta();
   if(enMarche&&slot)slot.mixer.update(dt*vitesse);
   if(slot){slot.g.position.y+=(hautCible-slot.g.position.y)*Math.min(1,dt*4);}
@@ -270,7 +309,8 @@ function boucle(){requestAnimationFrame(boucle);const dt=horloge.getDelta();
   if(chien)chien.userData.etat(slot.nom||'',enMarche?dt*vitesse:0,slot.eq.action&&slot.eq.action.chien);
   /* départ de coup : un éclair bref au rythme du recul (un coup toutes les huit images) */
   if(slot&&slot.eq.flamme){const a=slot.eq.action;slot.eq.flamme.visible=!!(a&&a.feu&&slot.action&&enMarche&&(slot.action.time%(8/24))<0.045);}
-  if(blesse)blesse.mx.update(0);
+  if(blesse)blesse.mx.update(enMarche?dt*vitesse:0);
+  effets(enMarche?dt*vitesse:0);
   renderer.render(scene,cam);}
 
 let CHIEN=null;
@@ -282,7 +322,7 @@ new T.GLTFLoader().load('lib/soldat_kit.glb',gl=>{
   const ui=persos(); batir(); listeClips(); barreEtats(); pied(); taille(); placeCam();
   jouer('Rifle_Idle_Loop');
   const l=document.getElementById('load'); if(l)l.remove();
-  window.__anim={MODEL,slot:()=>slot,jouer,BLESSE,poseBlesse,action:id=>{const x=slot.eq.actions.find(y=>y.id===id);if(x)jouer(x.clip,x);return !!x;},eau,regle:ui.regle,vue:(a,e,d,y)=>{az=a;el=e;dist=d;if(y!=null)cible.y=y;placeCam();}};
+  window.__anim={MODEL,slot:()=>slot,jouer,fx:()=>FX.L.length,BLESSE,poseBlesse,action:id=>{const x=slot.eq.actions.find(y=>y.id===id);if(x)jouer(x.clip,x);return !!x;},eau,regle:ui.regle,vue:(a,e,d,y)=>{az=a;el=e;dist=d;if(y!=null)cible.y=y;placeCam();}};
   boucle();
 },undefined,err=>{document.getElementById('load').textContent='Le personnage n\'a pas pu être chargé.';console.error(err);});
 })();
