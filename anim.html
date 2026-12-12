@@ -145,7 +145,16 @@ cv.addEventListener('pointerup',()=>{drag=null;});
 cv.addEventListener('wheel',e=>{e.preventDefault();dist=Math.max(1.2,Math.min(16,dist*(1+Math.sign(e.deltaY)*0.12)));placeCam();},{passive:false});
 
 let palette='realiste';
-let actionCour=null, hautCible=0;
+let actionCour=null, hautCible=0, blesse=null;
+function poseBlesse(oui){
+  if(blesse){scene.remove(blesse.g);blesse=null;}
+  if(!oui)return;
+  const g=new T.Group(),o=T.SkeletonUtils.clone(MODEL.tpl);o.traverse(n=>{if(n.isMesh){n.frustumCulled=false;n.castShadow=true;}});
+  const eq=SoldierKit.habiller(o,{role:'PAX',camp,palette});eq.pose('sans');
+  const mx=new T.AnimationMixer(o),a=mx.clipAction(MODEL.clips.Death01);a.setLoop(T.LoopOnce,1);a.clampWhenFinished=true;a.play();mx.setTime(MODEL.clips.Death01.duration-0.02);
+  g.add(o);g.position.set(BLESSE[0],0,BLESSE[1]);g.rotation.y=BLESSE[2];scene.add(g);blesse={g,mx};
+}
+const BLESSE=[1.0,0.52,Math.PI/2];
 const etatDe=(nom,unique)=>/^Rifle_/.test(nom)||unique?'mains':/^Pistol/.test(nom)?'pistolet':/^Swim/.test(nom)?'nage':'dos';
 function batir(){
   if(slot){scene.remove(slot.g);slot=null;}
@@ -156,7 +165,7 @@ function batir(){
   if(chien){scene.remove(chien);chien=null;}
   if(eq.pieces.includes('laisse')&&CHIEN){const c=T.SkeletonUtils.clone(CHIEN.tpl);c.traverse(n=>{if(n.isMesh){n.frustumCulled=false;n.castShadow=true;}});
     c.position.set(0.62,0,0.3);scene.add(c);const mx=new T.AnimationMixer(c),A={};for(const k in CHIEN.clips)A[k]=mx.clipAction(CHIEN.clips[k]);
-    chien=c;c.userData={mx,A,cur:null,etat(n,dt){const veut=/Prone|Crawl/.test(n)?'Couche':/Crouch_Idle|Sitting|Kneeling/.test(n)?'Assis':/Walk|Crouch_/.test(n)?'Marche':/Jog|Sprint/.test(n)?'Course':'Attente';
+    chien=c;c.userData={mx,A,cur:null,etat(n,dt,force){const veut=force&&A[force]?force:/Prone|Crawl/.test(n)?'Couche':/Crouch_Idle|Sitting|Kneeling/.test(n)?'Assis':/Walk|Crouch_/.test(n)?'Marche':/Jog|Sprint/.test(n)?'Course':'Attente';
       if(veut!==this.cur){const a=A[veut];a.reset().play();if(this.cur)a.crossFadeFrom(A[this.cur],0.35,false);this.cur=veut;}
       A.Course.timeScale=/Sprint/.test(n)?1.25:0.9;mx.update(dt);}};}
   slot={g,o,eq,mixer:new T.AnimationMixer(o),action:null,nom:null};
@@ -183,7 +192,7 @@ function lance(nom,unique,instant){
   /* le fusil n'a de sens que dans les états armés et leurs passages */
   const act=actionCour&&actionCour.clip===nom?actionCour:null;
   slot.eq.pose(act?act.etat:etatDe(nom,unique&&/^Rifle_/.test(courant||'')),act);
-  hautCible=act&&act.haut||0; eau.visible=!!(act&&act.eau); eau.position.y=hautCible+0.34;
+  hautCible=act&&act.haut||0; eau.visible=!!(act&&act.eau); poseBlesse(!!(act&&act.blesse)); eau.position.y=hautCible+0.34;
   if(act&&act.vue){dist=act.vue[0];cible.y=act.vue[1];placeCam();slot.vue=true;}else if(slot.vue){dist=4.6;cible.y=0.85;placeCam();slot.vue=false;}
   document.querySelectorAll('#actions button').forEach(b=>b.classList.toggle('on',!!act&&b.dataset.a===act.id));
   document.getElementById('hud').innerHTML=nomFr(nom)+'<small>'+nom+' · '+MODEL.clips[nom].duration.toFixed(2)+' s</small>';
@@ -258,7 +267,10 @@ function boucle(){requestAnimationFrame(boucle);const dt=horloge.getDelta();
   if(enMarche&&slot)slot.mixer.update(dt*vitesse);
   if(slot){slot.g.position.y+=(hautCible-slot.g.position.y)*Math.min(1,dt*4);}
   if(slot)slot.eq.update();
-  if(chien)chien.userData.etat(slot.nom||'',enMarche?dt*vitesse:0);
+  if(chien)chien.userData.etat(slot.nom||'',enMarche?dt*vitesse:0,slot.eq.action&&slot.eq.action.chien);
+  /* départ de coup : un éclair bref au rythme du recul (un coup toutes les huit images) */
+  if(slot&&slot.eq.flamme){const a=slot.eq.action;slot.eq.flamme.visible=!!(a&&a.feu&&slot.action&&enMarche&&(slot.action.time%(8/24))<0.045);}
+  if(blesse)blesse.mx.update(0);
   renderer.render(scene,cam);}
 
 let CHIEN=null;
@@ -270,7 +282,7 @@ new T.GLTFLoader().load('lib/soldat_kit.glb',gl=>{
   const ui=persos(); batir(); listeClips(); barreEtats(); pied(); taille(); placeCam();
   jouer('Rifle_Idle_Loop');
   const l=document.getElementById('load'); if(l)l.remove();
-  window.__anim={MODEL,slot:()=>slot,jouer,action:id=>{const x=slot.eq.actions.find(y=>y.id===id);if(x)jouer(x.clip,x);return !!x;},eau,regle:ui.regle,vue:(a,e,d,y)=>{az=a;el=e;dist=d;if(y!=null)cible.y=y;placeCam();}};
+  window.__anim={MODEL,slot:()=>slot,jouer,BLESSE,poseBlesse,action:id=>{const x=slot.eq.actions.find(y=>y.id===id);if(x)jouer(x.clip,x);return !!x;},eau,regle:ui.regle,vue:(a,e,d,y)=>{az=a;el=e;dist=d;if(y!=null)cible.y=y;placeCam();}};
   boucle();
 },undefined,err=>{document.getElementById('load').textContent='Le personnage n\'a pas pu être chargé.';console.error(err);});
 })();
