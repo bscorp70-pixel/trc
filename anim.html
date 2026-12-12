@@ -76,7 +76,6 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 <script src="lib/GLTFLoader.js"></script>
 <script src="lib/SkeletonUtils.js"></script>
 <script src="lib/kit.js"></script>
-<script src="lib/gear.js"></script>
 <script>
 (function(){
 'use strict';
@@ -149,7 +148,11 @@ function batir(){
   const eq=SoldierKit.habiller(o,{role,camp,palette,brassard,variante});
   g.add(o); scene.add(g);
   if(chien){scene.remove(chien);chien=null;}
-  if(eq.pieces.includes('laisse')&&window.SoldierGear){chien=SoldierGear.makeDog({});chien.position.set(0.62,0,0.25);scene.add(chien);}
+  if(eq.pieces.includes('laisse')&&CHIEN){const c=T.SkeletonUtils.clone(CHIEN.tpl);c.traverse(n=>{if(n.isMesh){n.frustumCulled=false;n.castShadow=true;}});
+    c.position.set(0.62,0,0.3);scene.add(c);const mx=new T.AnimationMixer(c),A={};for(const k in CHIEN.clips)A[k]=mx.clipAction(CHIEN.clips[k]);
+    chien=c;c.userData={mx,A,cur:null,etat(n,dt){const veut=/Prone|Crawl/.test(n)?'Couche':/Crouch_Idle|Sitting|Kneeling/.test(n)?'Assis':/Walk|Crouch_/.test(n)?'Marche':/Jog|Sprint/.test(n)?'Course':'Attente';
+      if(veut!==this.cur){const a=A[veut];a.reset().play();if(this.cur)a.crossFadeFrom(A[this.cur],0.35,false);this.cur=veut;}
+      A.Course.timeScale=/Sprint/.test(n)?1.25:0.9;mx.update(dt);}};}
   slot={g,o,eq,mixer:new T.AnimationMixer(o),action:null,nom:null};
   slot.mixer.addEventListener('finished',()=>suivant());
   /* sans arme d'épaule, les états armés n'ont pas de sens : on passe au pistolet */
@@ -240,9 +243,11 @@ function persos(){
 function boucle(){requestAnimationFrame(boucle);const dt=horloge.getDelta();
   if(enMarche&&slot)slot.mixer.update(dt*vitesse);
   if(slot)slot.eq.update();
-  if(chien){const n=slot.nom||'';chien.userData.update(enMarche?dt*vitesse:0,/Prone|Crawl/.test(n)?'prone':/Crouch_Idle/.test(n)?'kneel':/Crouch/.test(n)?'crouchWalk':/Walk/.test(n)?'walk':/Jog/.test(n)?'jog':/Sprint/.test(n)?'sprint':'idle');}
+  if(chien)chien.userData.etat(slot.nom||'',enMarche?dt*vitesse:0);
   renderer.render(scene,cam);}
 
+let CHIEN=null;
+new T.GLTFLoader().load('lib/chien.glb',g=>{const clips={};g.animations.forEach(a=>clips[a.name]=a);CHIEN={tpl:g.scene,clips};if(slot&&slot.eq.pieces.includes('laisse'))batir();});
 new T.GLTFLoader().load('lib/soldat_kit.glb',gl=>{
   const clips={}; gl.animations.forEach(a=>clips[a.name]=a);
   gl.scene.traverse(n=>{if(n.isMesh&&n.material){n.material.metalness=Math.min(n.material.metalness,0.3);n.material.roughness=Math.max(n.material.roughness,0.6);}});
