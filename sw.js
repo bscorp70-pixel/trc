@@ -1,5 +1,5 @@
 /* Cache hors connexion. Changer CACHE à chaque mise en ligne pour forcer la mise à jour. */
-const CACHE='trc-v4';
+const CACHE='trc-v5';
 const FILES=["./", "index.html", "drill.html","anim.html", "icone.svg", "manifest.webmanifest", "lib/catalogue.js", "lib/three.min.js", "lib/GLTFLoader.js", "lib/SkeletonUtils.js", "lib/structures.js", "lib/gear.js", "lib/vehicles.js", "lib/fx.js", "lib/soldier-model.js","lib/soldat.glb", "lib/engine.js", "drills/contact.js", "drills/repli.js", "drills/rock.js", "vignettes/contact.jpg", "vignettes/repli.jpg", "vignettes/rock.jpg"];
 self.addEventListener('install',e=>{self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then(c=>Promise.all(FILES.map(f=>c.add(f).catch(()=>{})))));});

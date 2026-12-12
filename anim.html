@@ -32,6 +32,11 @@ h3{font-family:var(--cond);font-size:12px;letter-spacing:.1em;text-transform:upp
 button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .hud{position:fixed;left:20px;top:16px;font-family:var(--cond);font-size:22px;pointer-events:none}
 .hud small{display:block;font-family:var(--mono);font-size:11.5px;color:var(--muted);margin-top:3px}
+.etats{position:fixed;left:20px;top:78px;display:flex;flex-wrap:wrap;gap:6px;max-width:min(560px,calc(100vw - 320px))}
+.etats button{font-family:var(--cond);font-size:13px;background:rgba(36,40,43,.86);color:var(--ink);border:1px solid var(--line);padding:6px 11px;cursor:pointer}
+.etats button.on{background:var(--accent);color:#16181a;border-color:transparent;font-weight:700}
+.etats span{flex-basis:100%;font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+@media(max-width:760px){.etats{top:64px;max-width:calc(100vw - 30px)}}
 .hint{position:fixed;left:20px;bottom:16px;font-size:11.5px;color:var(--muted);font-family:var(--mono)}
 .load{position:fixed;inset:0;display:grid;place-items:center;font-family:var(--cond);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);background:var(--bg);z-index:5}
 @media(max-width:760px){.wrap{grid-template-columns:1fr;grid-template-rows:1fr 46vh}#view{height:54vh}.hint{display:none}}
@@ -41,13 +46,14 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   <canvas id="view"></canvas>
   <aside>
     <div class="band"><div class="unit-name">Bibliothèque de mouvements</div>
-      <div class="unit-sub">Corps et animations Quaternius (CC0) · mouvements militaires fabriqués ici</div>
+      <div class="unit-sub">Corps et animations Quaternius (CC0) · tenue de l'arme recalculée à chaque image</div>
       <a href="./">Sommaire</a></div>
     <div class="liste" id="liste"></div>
     <div class="pied" id="pied"></div>
   </aside>
 </div>
 <div class="hud" id="hud"></div>
+<div class="etats" id="etats"></div>
 <div class="hint">Glisser pour tourner · molette pour zoomer</div>
 <div class="load" id="load">Chargement du personnage…</div>
 <script src="lib/three.min.js"></script>
@@ -74,7 +80,7 @@ grille.material.opacity=0.3; grille.material.transparent=true; scene.add(grille)
 
 /* familles : de quoi s'y retrouver parmi les soixante-dix mouvements */
 const FAM=[
- ['Fabriqués ici',  n=>n.startsWith('FR_')],
+ ["Avec l'arme",    n=>n.startsWith('Rifle_')],
  ['Au sol',         n=>/^Crawl/.test(n)],
  ['Accroupi',       n=>/^Crouch/.test(n)],
  ['Déplacement',    n=>/^(Walk|Jog|Sprint|Turn|Idle)/.test(n)],
@@ -91,7 +97,14 @@ const MOT={Crawl:'ramper',Crouch:'accroupi',Jog:'course',Sprint:'sprint',Walk:'m
  Up:'haut',Down:'bas',LookAround:'observation',Tired:'fatigue',Talking:'parole',Formal:'au pas',
  Fixing:'réparation',PickUp:'ramassage',Interact:'manipulation',Table:'table',Ledge:'rebord'};
 
-let MODEL=null, MATS=null, tenue=true, equipe=true, enMarche=true, vitesse=1, courant=null, slot=null;
+/* les états du soldat armé : même corps que la bibliothèque, arme tenue à deux mains */
+const ETATS=[['Rifle_Idle_Loop','Statique'],['Rifle_Aim_Idle_Loop','En joue'],['Rifle_Walk_Loop','Patrouille'],
+ ['Rifle_Jog_Fwd_Loop','Course'],['Rifle_Sprint_Loop','Sprint'],['Rifle_Crouch_Idle_Loop','À genou'],
+ ['Rifle_Crouch_Fwd_Loop','Progression accroupie'],['Rifle_Prone_Idle_Loop','Tir couché'],['Rifle_Crawl_Fwd_Loop','Ramper']];
+const NOMS=Object.fromEntries(ETATS);
+const classe=n=>/^(Rifle_Prone|Rifle_Crawl|Crawl_)/.test(n)?'sol':/Crouch/.test(n)?'bas':'debout';
+const PASSAGE={'debout>sol':'Crawl_Enter','sol>debout':'Crawl_Exit','debout>bas':'Crouch_Enter','bas>debout':'Crouch_Exit'};
+let MODEL=null, MATS=null, tenue=true, equipe=true, enMarche=true, vitesse=1, courant=null, slot=null, file=[];
 const horloge=new T.Clock();
 
 function taille(){const w=cv.clientWidth||innerWidth,h=cv.clientHeight||innerHeight;
@@ -115,25 +128,41 @@ function batir(){
   if(equipe) eq=SoldierGear.equip(o,'FUS','ally','std');
   o.traverse(n=>{if(n.isMesh&&!n.userData.soft)n.castShadow=true;});
   g.add(o); scene.add(g);
-  slot={g,o,eq,mixer:new T.AnimationMixer(o),action:null};
-  if(courant) jouer(courant,true);
+  slot={g,o,eq,mixer:new T.AnimationMixer(o),action:null,nom:null};
+  slot.mixer.addEventListener('finished',()=>suivant());
+  if(courant){const n=courant;courant=null;file=[n];suivant(true);}
 }
 
-function jouer(nom,silencieux){
-  if(!MODEL.clips[nom]||!slot)return;
-  courant=nom;
-  if(slot.action)slot.action.stop();
-  slot.action=slot.mixer.clipAction(MODEL.clips[nom]);
-  slot.action.setLoop(T.LoopRepeat,Infinity); slot.action.play();
-  /* l'équipement se configure par posture : arme à l'épaule, en main ou en bandoulière */
-  if(slot.eq) slot.eq.show(/^(Crawl|FR_Ramper|FR_TirCouche|Pistol)/.test(nom)?'aim':/^Crouch/.test(nom)?'kneel':'jog',true);
+/* un clip en remplace un autre par fondu ; entre deux allures, les foulées restent calées */
+function lance(nom,unique,instant){
+  const a=slot.mixer.clipAction(MODEL.clips[nom]); a.reset();
+  a.setLoop(unique?T.LoopOnce:T.LoopRepeat,unique?1:Infinity); a.clampWhenFinished=!!unique; a.play();
+  if(slot.action&&slot.action!==a&&!instant){
+    const allure=/^Rifle_(Walk|Jog|Sprint)/;
+    a.crossFadeFrom(slot.action,unique||slot.unique?0.22:0.32,allure.test(nom)&&allure.test(slot.nom||''));
+  }else if(slot.action&&slot.action!==a)slot.action.stop();
+  slot.action=a; slot.nom=nom; slot.unique=!!unique;
+  /* l'arme : dans les mains pour les états Rifle_* et les passages, dans le dos pour le reste de la bibliothèque */
+  if(slot.eq){
+    if(slot.eq.hasWeaponBone&&(/^Rifle_/.test(nom)||unique)){ if(slot.eq.posture!=='hands')slot.eq.inHands(!!instant); }
+    else slot.eq.show('nage',!!instant);
+  }
   document.getElementById('hud').innerHTML=nomFr(nom)+'<small>'+nom+' · '+MODEL.clips[nom].duration.toFixed(2)+' s</small>';
-  if(!silencieux)document.querySelectorAll('.liste button').forEach(b=>b.classList.toggle('on',b.dataset.n===nom));
+}
+function suivant(instant){ if(!file.length)return; const n=file.shift(); lance(n,file.length>0,instant); }
+
+function jouer(nom){
+  if(!MODEL.clips[nom]||!slot)return;
+  file=[];
+  if(courant&&/^Rifle_/.test(nom)&&/^Rifle_/.test(courant)){
+    const p=PASSAGE[classe(courant)+'>'+classe(nom)]; if(p&&MODEL.clips[p])file.push(p);
+  }
+  file.push(nom); courant=nom; suivant();
+  document.querySelectorAll('.liste button,.etats button').forEach(b=>b.classList.toggle('on',b.dataset.n===nom));
 }
 
 function nomFr(n){
-  const sp={FR_Ramper_Loop:'Ramper',FR_TirCouche_Loop:'Tir couché',FR_Bond_Loop:'Bond'};
-  if(sp[n])return sp[n];
+  if(NOMS[n])return NOMS[n];
   const p=n.replace(/_Loop$/,'').replace(/^FR_/,'').split('_').map(x=>MOT[x]!==undefined?MOT[x]:x.toLowerCase()).filter(Boolean);
   const s=p.join(' ');
   return s.charAt(0).toUpperCase()+s.slice(1);
@@ -152,6 +181,11 @@ function listeClips(){
   });
 }
 
+function barreEtats(){
+  const el=document.getElementById('etats'); el.innerHTML='<span>États avec arme · passages enchaînés</span>';
+  ETATS.forEach(([n,t])=>{if(!MODEL.clips[n])return;const b=document.createElement('button');b.dataset.n=n;b.textContent=t;b.onclick=()=>jouer(n);el.appendChild(b);});
+}
+
 function pied(){
   const bar=document.getElementById('pied'); bar.innerHTML='';
   const a=(t,f,on)=>{const b=document.createElement('button');b.textContent=t;if(on)b.classList.add('on');b.onclick=()=>f(b);bar.appendChild(b);};
@@ -162,7 +196,7 @@ function pied(){
 }
 
 function boucle(){requestAnimationFrame(boucle);const dt=horloge.getDelta();
-  if(enMarche&&slot)slot.mixer.update(dt*vitesse);
+  if(enMarche&&slot){slot.mixer.update(dt*vitesse); if(slot.eq)slot.eq.update(dt*vitesse);}
   renderer.render(scene,cam);}
 
 new T.GLTFLoader().load('lib/soldat.glb',gl=>{
@@ -170,10 +204,10 @@ new T.GLTFLoader().load('lib/soldat.glb',gl=>{
   MATS=new Map(); gl.scene.traverse(n=>{if(n.isSkinnedMesh)MATS.set(n.name,n.material);});
   SoldierGear.applyPalette('lisible'); SoldierGear.prepare(gl.scene,clips);
   MODEL={tpl:gl.scene,clips};
-  batir(); listeClips(); pied(); taille(); placeCam();
-  jouer('FR_TirCouche_Loop');
+  batir(); listeClips(); barreEtats(); pied(); taille(); placeCam();
+  jouer('Rifle_Idle_Loop');
   const l=document.getElementById('load'); if(l)l.remove();
-  window.__anim={MODEL,slot:()=>slot};
+  window.__anim={MODEL,slot:()=>slot,jouer,vue:(a,e,d,y)=>{az=a;el=e;dist=d;if(y!=null)cible.y=y;placeCam();}};
   boucle();
 },undefined,err=>{document.getElementById('load').textContent='Le personnage n\'a pas pu être chargé.';console.error(err);});
 })();
