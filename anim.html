@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TRC · bibliothèque de mouvements</title>
-<meta name="description" content="Les mouvements du personnage, un par un : déplacement, au sol, tir, touché, franchissement.">
+<title>TRC · personnage et mouvements</title>
+<meta name="description" content="Le soldat par fonction, son équipement, son brassard de groupe et ses mouvements, un par un.">
 <link rel="icon" href="icone.svg"><meta name="theme-color" content="#16181a">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;700&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -26,6 +26,15 @@ h3{font-family:var(--cond);font-size:12px;letter-spacing:.1em;text-transform:upp
 .liste button:hover{background:var(--panel2);color:var(--ink)}
 .liste button.on{border-left-color:var(--accent);background:var(--panel2);color:var(--ink);font-weight:500}
 .liste button i{font-style:normal;color:var(--muted);float:right}
+.perso{padding:10px 16px 12px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:74px 1fr;gap:6px 8px;align-items:center}
+.perso label{font-family:var(--cond);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.perso select{width:100%;background:var(--panel2);color:var(--ink);border:1px solid var(--line);font-family:var(--sans);font-size:13px;padding:5px 6px}
+.pastilles{display:flex;flex-wrap:wrap;gap:5px}
+.pastilles button{width:22px;height:22px;border-radius:50%;border:2px solid transparent;padding:0;cursor:pointer;background:var(--c);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
+.pastilles button.aucun{background:none;position:relative}
+.pastilles button.aucun::after{content:"";position:absolute;left:3px;right:3px;top:8px;height:2px;background:var(--muted);transform:rotate(-45deg)}
+.pastilles button.on{border-color:var(--accent)}
+.note{grid-column:1/-1;font-size:11.5px;line-height:1.45;color:var(--muted);margin:2px 0 0}
 .pied{border-top:1px solid var(--line);padding:10px 12px;display:flex;flex-wrap:wrap;gap:6px}
 .pied button{font-family:var(--cond);font-size:13px;background:var(--panel2);color:var(--ink);border:1px solid var(--line);padding:6px 10px;cursor:pointer}
 .pied button.on{background:var(--accent);color:#16181a;border-color:transparent;font-weight:700}
@@ -45,9 +54,16 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 <div class="wrap">
   <canvas id="view"></canvas>
   <aside>
-    <div class="band"><div class="unit-name">Bibliothèque de mouvements</div>
-      <div class="unit-sub">Corps et animations Quaternius (CC0) · tenue de l'arme recalculée à chaque image</div>
+    <div class="band"><div class="unit-name">Personnage et mouvements</div>
+      <div class="unit-sub">Corps et animations Quaternius (CC0) · équipement retaillé aux mesures du corps</div>
       <a href="./">Sommaire</a></div>
+    <div class="perso">
+      <label for="camp">Camp</label><select id="camp"><option value="ally">Allié</option><option value="enemy">Ennemi</option></select>
+      <label for="role">Fonction</label><select id="role"></select>
+      <label for="variante">Variante</label><select id="variante"></select>
+      <label id="lb">Brassard</label><div class="pastilles" id="brassard" role="group" aria-labelledby="lb"></div>
+      <p class="note" id="note" hidden></p>
+    </div>
     <div class="liste" id="liste"></div>
     <div class="pied" id="pied"></div>
   </aside>
@@ -104,6 +120,11 @@ const ETATS=[['Rifle_Idle_Loop','Statique'],['Rifle_Aim_Idle_Loop','En joue'],['
 const NOMS=Object.fromEntries(ETATS);
 const classe=n=>/^(Rifle_Prone|Rifle_Crawl|Crawl_)/.test(n)?'sol':/Crouch/.test(n)?'bas':'debout';
 const PASSAGE={'debout>sol':'Crawl_Enter','sol>debout':'Crawl_Exit','debout>bas':'Crouch_Enter','bas>debout':'Crouch_Exit'};
+const FONCTIONS={FUS:'Fusilier',CE:"Chef d'équipe",CDG:'Chef de groupe',MIT:'Mitrailleur',RAD:'Radio',MED:'Auxiliaire sanitaire',AT:'Antichar',DRO:'Opérateur drone',
+ DMR:'Tireur de précision',SNI:"Tireur d'élite",JTAC:'Guidage aérien (JTAC)',K9:'Maître-chien',BRE:'Effraction',AA:'Sol-air',GEN:'Génie',PARA:'Parachutiste',NAG:'Nageur de combat',
+ PIL:'Pilote',EQP:"Équipage d'aéronef",PAX:'Passager',CREW:'Équipage de véhicule'};
+const FONCTIONS_EN={FUS:'Fusilier',MG:'Mitrailleur',RPG:'Lance-roquettes'};
+let role='FUS', camp='ally', variante='std', brassard=null, chien=null;
 let MODEL=null, MATS=null, tenue=true, equipe=true, enMarche=true, vitesse=1, courant=null, slot=null, file=[];
 const horloge=new T.Clock();
 
@@ -123,11 +144,13 @@ function batir(){
   if(slot){scene.remove(slot.g);slot=null;}
   const g=new T.Group(), o=T.SkeletonUtils.clone(MODEL.tpl);
   if(tenue){o.traverse(n=>{if(n.isSkinnedMesh){n.frustumCulled=false;const m=MATS.get(n.name);if(m)n.material=m;}});}
-  else SoldierGear.skin(o,'ally','FUS','std');
+  else SoldierGear.skin(o,camp,role,variante);
   let eq=null;
-  if(equipe) eq=SoldierGear.equip(o,'FUS','ally','std');
+  if(equipe) eq=SoldierGear.equip(o,role,camp,variante,{band:brassard});
   o.traverse(n=>{if(n.isMesh&&!n.userData.soft)n.castShadow=true;});
   g.add(o); scene.add(g);
+  if(chien){scene.remove(chien);chien=null;}
+  if(equipe&&eq&&eq.load.leash){chien=SoldierGear.makeDog({});chien.position.set(0.62,0,0.25);scene.add(chien);}
   slot={g,o,eq,mixer:new T.AnimationMixer(o),action:null,nom:null};
   slot.mixer.addEventListener('finished',()=>suivant());
   if(courant){const n=courant;courant=null;file=[n];suivant(true);}
@@ -195,8 +218,29 @@ function pied(){
   a('Tenue',b=>{tenue=!tenue;b.classList.toggle('on',tenue);batir();},true);
 }
 
+function persos(){
+  const sc=document.getElementById('camp'),sr=document.getElementById('role'),sv=document.getElementById('variante'),bb=document.getElementById('brassard'),note=document.getElementById('note');
+  const remplir=()=>{const F=camp==='enemy'?FONCTIONS_EN:FONCTIONS;sr.innerHTML='';
+    SoldierGear.ROLES[camp].forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=F[k]||k;sr.appendChild(o);});
+    if(!SoldierGear.ROLES[camp].includes(role))role='FUS';sr.value=role;
+    sv.innerHTML='';Object.keys(SoldierGear.VARIANTS).forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=SoldierGear.VARIANTS[k].name;sv.appendChild(o);});
+    sv.disabled=camp==='enemy';if(sv.disabled)variante='std';sv.value=variante;info();};
+  const info=()=>{const t=camp==='enemy'?'':SoldierGear.VARIANTS[variante].info||'';note.textContent=t;note.hidden=!t;};
+  sc.onchange=()=>{camp=sc.value;remplir();batir();};
+  sr.onchange=()=>{role=sr.value;batir();};
+  sv.onchange=()=>{variante=sv.value;info();batir();};
+  const choix=c=>{brassard=c;bb.querySelectorAll('button').forEach(b=>{const on=b.dataset.c===String(c);b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});
+    if(slot&&slot.eq)slot.eq.setBand(c);};
+  const p=(c,nom,col)=>{const b=document.createElement('button');b.dataset.c=String(c);b.title=nom;b.setAttribute('aria-label','Brassard '+nom.toLowerCase());
+    if(col==null)b.className='aucun';else b.style.setProperty('--c','#'+col.toString(16).padStart(6,'0'));b.onclick=()=>choix(c);bb.appendChild(b);};
+  p(null,'Aucun',null);SoldierGear.BANDS.forEach(a=>p(a[0],a[1],a[2]));
+  remplir();choix(brassard);
+  return {regle:(o)=>{if(o.camp){camp=o.camp;sc.value=camp;}if(o.role)role=o.role;if(o.variante)variante=o.variante;remplir();if('brassard' in o)choix(o.brassard);batir();}};
+}
+
 function boucle(){requestAnimationFrame(boucle);const dt=horloge.getDelta();
   if(enMarche&&slot){slot.mixer.update(dt*vitesse); if(slot.eq)slot.eq.update(dt*vitesse);}
+  if(chien)chien.userData.update(enMarche?dt*vitesse:0,/Prone|Crawl/.test(slot.nom||'')?'prone':/Crouch_Idle/.test(slot.nom||'')?'kneel':/Crouch/.test(slot.nom||'')?'crouchWalk':/Walk/.test(slot.nom||'')?'walk':/Jog/.test(slot.nom||'')?'jog':/Sprint/.test(slot.nom||'')?'sprint':'idle');
   renderer.render(scene,cam);}
 
 new T.GLTFLoader().load('lib/soldat.glb',gl=>{
@@ -204,10 +248,10 @@ new T.GLTFLoader().load('lib/soldat.glb',gl=>{
   MATS=new Map(); gl.scene.traverse(n=>{if(n.isSkinnedMesh)MATS.set(n.name,n.material);});
   SoldierGear.applyPalette('lisible'); SoldierGear.prepare(gl.scene,clips);
   MODEL={tpl:gl.scene,clips};
-  batir(); listeClips(); barreEtats(); pied(); taille(); placeCam();
+  const ui=persos(); batir(); listeClips(); barreEtats(); pied(); taille(); placeCam();
   jouer('Rifle_Idle_Loop');
   const l=document.getElementById('load'); if(l)l.remove();
-  window.__anim={MODEL,slot:()=>slot,jouer,vue:(a,e,d,y)=>{az=a;el=e;dist=d;if(y!=null)cible.y=y;placeCam();}};
+  window.__anim={MODEL,slot:()=>slot,jouer,regle:ui.regle,vue:(a,e,d,y)=>{az=a;el=e;dist=d;if(y!=null)cible.y=y;placeCam();}};
   boucle();
 },undefined,err=>{document.getElementById('load').textContent='Le personnage n\'a pas pu être chargé.';console.error(err);});
 })();
