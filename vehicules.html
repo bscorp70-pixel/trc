@@ -99,11 +99,11 @@ cv.addEventListener('wheel',e=>{e.preventDefault();dist=Math.max(3,Math.min(70,d
 function taille(){const w=cv.clientWidth,h=cv.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();}
 window.addEventListener('resize',taille);
 
-let V=null, courant=null, palette='realiste';
+let V=null, courant=null, palette='realiste', teinte=0x9a9da3;
 const E={roule:0,braque:0,portes:0,tourelle:0,site:0,rotor:0};          // réglages : cibles, la boucle y amène le véhicule en douceur
 function charger(id){
   courant=id; document.querySelectorAll('.liste button').forEach(b=>b.classList.toggle('on',b.dataset.id===id));
-  Vehicules.charger(id,{palette},v=>{ if(courant!==id)return; if(V)scene.remove(V.racine); V=v; scene.add(v.racine);
+  Vehicules.charger(id,{palette,teinte},v=>{ if(courant!==id)return; if(V)scene.remove(V.racine); V=v; scene.add(v.racine);
     const c=Vehicules.CATALOGUE.find(x=>x.id===id); document.getElementById('hud').innerHTML=c.nom+'<small>'+c.camp+'</small>';
     document.getElementById('fiche').textContent=c.fiche||''; dist=c.recul||13; cible.y=c.haut||1.0; placeCam(); reglages(); });
 }
@@ -111,6 +111,9 @@ function reglages(){
   const g=document.getElementById('regl'); g.innerHTML='';
   const curseur=(nom,cle,min,max,pas)=>{const l=document.createElement('label');l.textContent=nom;const i=document.createElement('input');i.type='range';i.min=min;i.max=max;i.step=pas;i.value=E[cle];i.setAttribute('aria-label',nom);i.oninput=()=>{E[cle]=+i.value;};g.append(l,i);};
   const bascule=(nom,cle,oui,non)=>{const l=document.createElement('label');l.textContent=nom;const b=document.createElement('button');const maj=()=>{b.textContent=E[cle]?oui:non;b.classList.toggle('on',!!E[cle]);b.setAttribute('aria-pressed',!!E[cle]);};b.onclick=()=>{E[cle]=E[cle]?0:1;maj();};maj();g.append(l,b);};
+  const c=Vehicules.CATALOGUE.find(x=>x.id===courant);
+  if(c&&c.teintes){const l=document.createElement('label');l.textContent='Teinte';const s=document.createElement('select');s.setAttribute('aria-label','Teinte');
+    Vehicules.TEINTES.forEach(t=>{const o=document.createElement('option');o.value=t[1];o.textContent=t[0];if(t[1]===teinte)o.selected=true;s.appendChild(o);});s.onchange=()=>{teinte=+s.value;charger(courant);};g.append(l,s);}
   if(V.roues.length)curseur('Vitesse','roule',-10,25,1);
   if(V.direction.length)curseur('Braquage','braque',-30,30,1);
   if(V.portes.length)bascule(V.portes.some(p=>p.axe==='x')&&V.portes.length===1?'Rampe':'Ouvrants','portes','Ouverts','Fermés');
