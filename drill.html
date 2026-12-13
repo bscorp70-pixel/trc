@@ -134,6 +134,7 @@ body.classique .t-pay,body.paysage .t-cl{display:none}
           <span class="lab">Caméra</span><div class="seg3" id="camSel"><button data-v="auto" class="on">Guidée</button><button data-v="free">Libre</button><button data-v="vol">Vol libre</button></div>
           <span class="lab">Vue</span><div class="seg3" id="viewSel"><button data-v="3d" class="on">Terrain</button><button data-v="carte">Carte</button></div>
           <span class="lab t-cl">Ambiance</span><div class="seg3 t-cl" id="ambSel"><button data-v="jour" class="on">Jour</button><button data-v="neige">Neige</button><button data-v="nuit">Nuit</button></div>
+          <span class="lab t-pay">Vision</span><div class="seg3 t-pay" id="visionSel"><button data-v="normale" class="on">Normale</button><button data-v="nocturne">Nocturne</button><button data-v="thermique">Thermique</button></div>
           <span class="lab t-pay">Heure</span><div class="seg3 t-pay" id="heureSel"><button data-v="aube">Aube</button><button data-v="jour" class="on">Jour</button><button data-v="soir">Soir</button><button data-v="nuit">Nuit</button></div>
           <span class="lab t-pay">Météo</span><select class="sel t-pay" id="meteoSel" aria-label="Météo"><option value="clair">Ciel clair</option><option value="nuageux">Couvert</option><option value="brume">Brume</option><option value="pluie">Pluie</option><option value="neige">Neige</option><option value="sable">Vent de sable</option></select>
           <span class="lab">Tenue</span><div class="seg3" id="varSel"><button data-v="std" class="on">Standard</button><button data-v="neige">Neige</button><button data-v="nrbc">NRBC</button><button data-v="fs">FS</button></div>
@@ -174,7 +175,7 @@ body.classique .t-pay,body.paysage .t-cl{display:none}
   (function(){var l=document.getElementById('autreTerrain');l.textContent=classique?'Revenir aux nouveaux paysages':'Ancien terrain (bocage d\'origine)';
     l.href='drill.html?d='+key+(classique?'':'&terrain=classique');})();
   var files=['lib/three.min.js','lib/GLTFLoader.js','lib/SkeletonUtils.js','lib/structures.js',
-             'lib/kit.js','lib/vehicules.js','lib/fx.js','lib/paysage.js',
+             'lib/kit.js','lib/vehicules.js','lib/fx.js','lib/vision.js','lib/paysage.js',
              'drills/'+d.file,classique?'lib/engine-classique.js':'lib/engine.js'];
   files.forEach(function(f){var s=document.createElement('script');s.src=f;s.async=false;
     s.onerror=function(){var l=document.getElementById('loading');l.hidden=false;
