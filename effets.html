@@ -64,7 +64,8 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 #etiq{position:fixed;left:0;top:0;pointer-events:none}
 #etiq div{position:absolute;transform:translate(-50%,-130%);font-family:var(--mono);font-size:11.5px;color:#f1efe8;background:rgba(22,24,26,.72);padding:2px 7px;white-space:nowrap;border:1px solid rgba(255,255,255,.14)}
 .wrap{grid-template-columns:1fr 300px}
-.carte{border-bottom:1px solid var(--line);padding:11px 16px 10px;font-size:12.5px;line-height:1.45;max-height:38vh;overflow-y:auto;flex:none}
+.carte{border-bottom:1px solid var(--line);padding:11px 16px 10px;font-size:12.5px;line-height:1.45;max-height:27vh;overflow-y:auto;flex:none}
+.liste{min-height:150px}
 .carte h2{font-family:var(--cond);font-size:14px;letter-spacing:.07em;text-transform:uppercase;margin:0 0 6px;color:var(--accent)}
 .carte dl{margin:0}.carte dt{font-family:var(--cond);font-size:11.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-top:5px}.carte dd{margin:0;color:#d8d9d5}
 .carte p{margin:7px 0 0;font-family:var(--mono);font-size:11.5px;color:var(--accent)}.carte p:empty{display:none}
@@ -86,11 +87,11 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
     </div>
     <div class="carte" id="carte" hidden></div>
     <div class="liste" id="liste"></div>
-    <div class="fiche">Glisser : tourner. Molette : zoomer. Clic droit ou Maj + glisser : se déplacer. Effets libres : cliquer sur le terrain déplace le point visé.</div>
   </aside>
 </div>
 <div class="hud" id="hud">Effets<small id="sous"></small></div>
 <div id="etiq"></div>
+<div class="hint">Glisser : tourner · molette : zoomer · clic droit ou Maj + glisser : se déplacer · terrain libre : cliquer pour viser</div>
 <div class="load" id="load">Chargement…</div>
 <script src="lib/three.min.js"></script>
 <script src="lib/GLTFLoader.js"></script>
