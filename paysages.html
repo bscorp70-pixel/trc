@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TRC · paysages</title>
+<meta name="description" content="Paysages générés : campagne, montagne, désert, avec vent, eau, heure et météo.">
+<link rel="icon" href="icone.svg"><meta name="theme-color" content="#16181a">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;700&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#16181a;--panel:#1d2023;--panel2:#24282b;--ink:#ececea;--muted:#8e9396;--line:rgba(255,255,255,.1);--accent:#e3b23c;
+ --sans:'IBM Plex Sans',system-ui,sans-serif;--cond:'IBM Plex Sans Condensed','Arial Narrow',system-ui,sans-serif;--mono:'IBM Plex Mono',ui-monospace,monospace;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);overflow:hidden}
+.wrap{display:grid;grid-template-columns:1fr 272px;height:100vh}
+#view{display:block;width:100%;height:100vh;touch-action:none;cursor:grab}
+#view:active{cursor:grabbing}
+aside{border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+.band{padding:14px 16px;border-bottom:1px solid var(--line)}
+.unit-name{font-family:var(--cond);font-weight:700;font-size:14px;letter-spacing:.07em;text-transform:uppercase}
+.unit-sub{font-size:12px;color:var(--muted);margin-top:2px;line-height:1.45}
+.band a{display:inline-block;margin-top:8px;font-family:var(--cond);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-decoration:none;border:1px solid var(--line);padding:4px 9px}
+.band a:hover{color:var(--ink)}
+.liste{overflow-y:auto;flex:1;padding:6px 0 14px;min-height:0}
+h3{font-family:var(--cond);font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin:14px 16px 6px}
+.liste button{display:block;width:100%;text-align:left;background:none;border:0;border-left:2px solid transparent;color:#c9cbc8;font-family:var(--mono);font-size:12px;padding:5px 16px;cursor:pointer}
+.liste button:hover{background:var(--panel2);color:var(--ink)}
+.liste button.on{border-left-color:var(--accent);background:var(--panel2);color:var(--ink);font-weight:500}
+.liste button i{font-style:normal;color:var(--muted);float:right}
+.perso{padding:10px 16px 12px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:74px 1fr;gap:6px 8px;align-items:center}
+.perso label{font-family:var(--cond);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.perso select{width:100%;background:var(--panel2);color:var(--ink);border:1px solid var(--line);font-family:var(--sans);font-size:13px;padding:5px 6px}
+.pastilles{display:flex;flex-wrap:wrap;gap:5px}
+.pastilles button{width:22px;height:22px;border-radius:50%;border:2px solid transparent;padding:0;cursor:pointer;background:var(--c);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
+.pastilles button.aucun{background:none;position:relative}
+.pastilles button.aucun::after{content:"";position:absolute;left:3px;right:3px;top:8px;height:2px;background:var(--muted);transform:rotate(-45deg)}
+.pastilles button.on{border-color:var(--accent)}
+.note{grid-column:1/-1;font-size:11.5px;line-height:1.45;color:var(--muted);margin:2px 0 0}
+.pied{border-top:1px solid var(--line);padding:10px 12px;display:flex;flex-wrap:wrap;gap:6px}
+.pied button{font-family:var(--cond);font-size:13px;background:var(--panel2);color:var(--ink);border:1px solid var(--line);padding:6px 10px;cursor:pointer}
+.pied button.on{background:var(--accent);color:#16181a;border-color:transparent;font-weight:700}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hud{position:fixed;left:20px;top:16px;font-family:var(--cond);font-size:22px;pointer-events:none}
+.hud small{display:block;font-family:var(--mono);font-size:11.5px;color:var(--muted);margin-top:3px}
+.etats{position:fixed;left:20px;top:78px;display:flex;flex-wrap:wrap;gap:6px;max-width:min(560px,calc(100vw - 320px))}
+.etats button{font-family:var(--cond);font-size:13px;background:rgba(36,40,43,.86);color:var(--ink);border:1px solid var(--line);padding:6px 11px;cursor:pointer}
+.etats button.on{background:var(--accent);color:#16181a;border-color:transparent;font-weight:700}
+.etats.spe{top:auto;bottom:44px}
+.etats.spe button.on{background:#7fb2d9}
+.etats span{flex-basis:100%;font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+@media(max-width:760px){.etats{top:64px;max-width:calc(100vw - 30px)}}
+.hint{position:fixed;left:20px;bottom:16px;font-size:11.5px;color:var(--muted);font-family:var(--mono)}
+.load{position:fixed;inset:0;display:grid;place-items:center;font-family:var(--cond);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);background:var(--bg);z-index:5}
+@media(max-width:760px){.wrap{grid-template-columns:1fr;grid-template-rows:1fr 46vh}#view{height:54vh}.hint{display:none}}
+.regl{padding:10px 16px 12px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:86px 1fr;gap:8px 8px;align-items:center}
+.regl label{font-family:var(--cond);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.regl input[type=range]{width:100%;accent-color:var(--accent)}
+.regl button{justify-self:start;background:var(--panel2);color:var(--ink);border:1px solid var(--line);font-family:var(--cond);font-size:13px;letter-spacing:.04em;padding:5px 12px;cursor:pointer}
+.regl button.on{background:var(--accent);color:#16181a;border-color:var(--accent)}
+.fiche{padding:10px 16px;font-size:12.5px;line-height:1.5;color:var(--muted);border-bottom:1px solid var(--line)}
+</style>
+<style>.regl output{font-family:var(--mono);font-size:12px;color:var(--ink)}.regl .ligne{display:flex;gap:8px;align-items:center}.regl .ligne input[type=range]{flex:1}
+.regl select,.regl input[type=number]{width:100%;background:var(--panel2);color:var(--ink);border:1px solid var(--line);font-family:var(--sans);font-size:13px;padding:5px 6px}
+.fiche b{color:var(--ink);font-weight:500}</style></head>
+<body>
+<div class="wrap">
+  <canvas id="view" aria-label="Vue 3D d'un paysage généré"></canvas>
+  <aside>
+    <div class="band"><div class="unit-name">Paysages</div>
+      <div class="unit-sub">Relief et semis générés · décors modelés dans Blender · vent, eau, heure et météo</div>
+      <a href="./">Sommaire</a></div>
+    <div class="regl">
+      <label for="milieu">Milieu</label><select id="milieu"><option value="campagne">Campagne tempérée</option><option value="montagne">Montagne et neige</option><option value="desert">Désert et oasis</option></select>
+      <label for="graine">Terrain n°</label><div class="ligne"><input id="graine" type="number" min="1" max="99999" value="7"><button id="autre">Autre</button></div>
+    </div>
+    <div class="regl">
+      <label for="heure">Heure</label><div class="ligne"><input id="heure" type="range" min="0" max="24" step="0.25" value="10"><output id="heureTxt">10 h 00</output></div>
+      <label>Journée</label><button id="defile" aria-pressed="false">Accélérée : non</button>
+      <label for="meteo">Météo</label><select id="meteo"><option value="clair">Ciel clair</option><option value="nuageux">Nuageux</option><option value="brume">Brume</option><option value="pluie">Pluie</option><option value="neige">Neige</option><option value="sable">Vent de sable</option></select>
+      <label for="vent">Vent</label><div class="ligne"><input id="vent" type="range" min="0" max="3" step="0.1" value="1"><output id="ventTxt">modéré</output></div>
+    </div>
+    <div class="fiche" id="fiche"></div>
+    <div class="fiche">Glisser : tourner. Molette : zoomer. Clic droit ou Maj + glisser : se déplacer sur la carte. La neige qui tombe blanchit peu à peu le paysage.</div>
+  </aside>
+</div>
+<div class="hud" id="hud"></div>
+<div class="load" id="load">Génération du paysage…</div>
+<script src="lib/three.min.js"></script>
+<script src="lib/GLTFLoader.js"></script>
+<script src="lib/paysage.js"></script>
+<script>
+"use strict";
+const T=THREE,$=i=>document.getElementById(i),cv=$('view');
+const renderer=new T.WebGLRenderer({canvas:cv,antialias:true});renderer.outputEncoding=T.sRGBEncoding;renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(42,1,0.5,9000);
+const M=Paysage.monter(scene,cam,renderer);
+let az=0.9,el=0.28,dist=150,cible=new T.Vector3(),defile=false;
+function sol(x,z){return M.W?M.W.haut(x,z):0;}
+function placeCam(){const L=Paysage.TAILLE/2-6;cible.x=Math.max(-L,Math.min(L,cible.x));cible.z=Math.max(-L,Math.min(L,cible.z));cible.y=sol(cible.x,cible.z)+2;
+  cam.position.set(cible.x+Math.cos(az)*Math.cos(el)*dist,cible.y+Math.sin(el)*dist,cible.z+Math.sin(az)*Math.cos(el)*dist);
+  const hs=Math.abs(cam.position.x)<L&&Math.abs(cam.position.z)<L?sol(cam.position.x,cam.position.z)+2.2:-1e9;if(cam.position.y<hs)cam.position.y=hs;cam.lookAt(cible);}
+let drag=null;
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,pan:e.button===2||e.shiftKey};cv.setPointerCapture(e.pointerId);});
+cv.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;
+  if(drag.pan){const k=dist*0.0016;cible.x+=(Math.sin(az)*dx-Math.cos(az)*dy)*k;cible.z+=(-Math.cos(az)*dx-Math.sin(az)*dy)*k;}else{az-=dx*0.007;el=Math.max(0.03,Math.min(1.45,el+dy*0.005));}placeCam();});
+cv.addEventListener('pointerup',()=>{drag=null;});
+cv.addEventListener('wheel',e=>{e.preventDefault();dist=Math.max(8,Math.min(700,dist*(1+Math.sign(e.deltaY)*0.12)));placeCam();},{passive:false});
+function taille(){const w=cv.clientWidth,h=cv.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();}
+window.addEventListener('resize',taille);
+const NOMS={campagne:'Campagne tempérée',montagne:'Montagne et neige',desert:'Désert et oasis'};
+function generer(){const milieu=$('milieu').value,g=Math.max(1,parseInt($('graine').value,10)||1);$('load').style.display='grid';
+  setTimeout(()=>{const W=M.generer(milieu,g);cible.set(W.foyer.x,0,W.foyer.z);dist=milieu==='montagne'?190:140;el=0.26;placeCam();
+    $('hud').innerHTML=NOMS[milieu]+'<small>terrain n° '+g+'</small>';
+    $('fiche').innerHTML='Carte de <b>640 m</b> de côté · dénivelé <b>'+W.infos.denivele+' m</b><br><b>'+W.infos.arbres+'</b> arbres · <b>'+W.infos.decors+'</b> décors posés';
+    try{history.replaceState(null,'','#'+milieu+'-'+g);}catch(e){} $('load').style.display='none';},30);}
+function heureTxt(){const h=M.heure%24,m=Math.round((h-Math.floor(h))*60);$('heureTxt').textContent=Math.floor(h)+' h '+(m<10?'0':'')+m;}
+$('milieu').onchange=()=>{if($('milieu').value==='montagne'&&$('meteo').value==='sable'){$('meteo').value='clair';M.meteo='clair';}generer();};
+$('autre').onclick=()=>{$('graine').value=1+Math.floor(Math.random()*9999);generer();};$('graine').onchange=generer;
+$('heure').oninput=()=>{M.heure=+$('heure').value;heureTxt();};$('meteo').onchange=()=>{M.meteo=$('meteo').value;};
+$('vent').oninput=()=>{M.vent=+$('vent').value;$('ventTxt').textContent=M.vent<0.2?'calme':M.vent<0.8?'léger':M.vent<1.6?'modéré':M.vent<2.4?'fort':'tempête';};
+$('defile').onclick=()=>{defile=!defile;$('defile').textContent='Accélérée : '+(defile?'oui':'non');$('defile').classList.toggle('on',defile);$('defile').setAttribute('aria-pressed',defile);};
+const horloge=new T.Clock();
+function boucle(){const dt=Math.min(0.05,horloge.getDelta());if(defile){M.heure=(M.heure+dt*0.6)%24;$('heure').value=M.heure;heureTxt();}
+  if(M.W){M.maj(dt,cible);renderer.render(scene,cam);}requestAnimationFrame(boucle);}
+const m0=(location.hash||'').slice(1).split('-');if(NOMS[m0[0]]){$('milieu').value=m0[0];if(+m0[1]>0)$('graine').value=+m0[1];}
+taille();heureTxt();Paysage.charger(()=>{generer();boucle();});
+window.__pay={M,generer,vue:(a,e,d,x,z)=>{az=a;el=e;dist=d;if(x!=null){cible.x=x;cible.z=z;}placeCam();},cible};
+</script>
+</body></html>
