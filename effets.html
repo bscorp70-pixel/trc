@@ -2,7 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>TRC · effets</title>
-<meta name="description" content="Effets visuels : explosions, tirs, feu, fumées, fusées, lasers infrarouges, vision nocturne et thermique.">
+<meta name="description" content="Effets visuels en situation : fumées, tirs, explosions, engins, nuit, vision nocturne et thermique.">
 <link rel="icon" href="icone.svg"><meta name="theme-color" content="#16181a">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;700&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -60,25 +60,37 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .regl select{width:100%;background:var(--panel2);color:var(--ink);border:1px solid var(--line);font-family:var(--sans);font-size:13px;padding:5px 6px}
 .regl output{font-family:var(--mono);font-size:12px;color:var(--ink)}.regl .ligne{display:flex;gap:8px;align-items:center}.regl .ligne input[type=range]{flex:1}
 .liste button.tenu.on i{color:var(--accent)}
-.mire{position:fixed;left:20px;bottom:38px;font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.liste h3.libre{color:var(--muted);border-top:1px solid var(--line);padding-top:14px;margin-top:16px}
+#etiq{position:fixed;left:0;top:0;pointer-events:none}
+#etiq div{position:absolute;transform:translate(-50%,-130%);font-family:var(--mono);font-size:11.5px;color:#f1efe8;background:rgba(22,24,26,.72);padding:2px 7px;white-space:nowrap;border:1px solid rgba(255,255,255,.14)}
+.wrap{grid-template-columns:1fr 300px}
+.carte{border-bottom:1px solid var(--line);padding:11px 16px 10px;font-size:12.5px;line-height:1.45;max-height:38vh;overflow-y:auto;flex:none}
+.carte h2{font-family:var(--cond);font-size:14px;letter-spacing:.07em;text-transform:uppercase;margin:0 0 6px;color:var(--accent)}
+.carte dl{margin:0}.carte dt{font-family:var(--cond);font-size:11.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-top:5px}.carte dd{margin:0;color:#d8d9d5}
+.carte p{margin:7px 0 0;font-family:var(--mono);font-size:11.5px;color:var(--accent)}.carte p:empty{display:none}
+@media(max-width:760px){.wrap{grid-template-columns:1fr}}
 </style></head>
 <body>
 <div class="wrap">
   <canvas id="view" aria-label="Vue 3D des effets visuels"></canvas>
   <aside>
     <div class="band"><div class="unit-name">Effets</div>
-      <div class="unit-sub">Explosions, tirs, feu, fumées, fusées · lasers infrarouges · vision nocturne et thermique</div>
+      <div class="unit-sub">Mises en situation et effets libres · vision nocturne et thermique</div>
       <a href="./">Sommaire</a></div>
     <div class="regl">
       <label for="vision">Vision</label><select id="vision"><option value="normale">Normale</option><option value="nocturne">Nocturne, verte</option><option value="nocturne-blanc">Nocturne, blanche</option><option value="thermique">Thermique, blanc chaud</option><option value="thermique-noir">Thermique, noir chaud</option><option value="thermique-couleur">Thermique, couleurs</option></select>
       <label for="heure">Heure</label><div class="ligne"><input id="heure" type="range" min="0" max="24" step="0.25" value="10"><output id="heureTxt">10 h 00</output></div>
       <label for="vent">Vent</label><div class="ligne"><input id="vent" type="range" min="0" max="3" step="0.1" value="1"><output id="ventTxt">modéré</output></div>
+      <label>Vitesse</label><div class="ligne"><button id="ralenti" aria-pressed="false">Ralenti : non</button><button id="rejouer">Rejouer</button></div>
+      <label for="teinte" id="teinteLab" hidden>Fumigène</label><select id="teinte" hidden><option value="0x8e5bb5">Violet</option><option value="0x4f9a5a">Vert</option><option value="0xdcc03a">Jaune</option><option value="0xc8452f">Rouge</option></select>
     </div>
+    <div class="carte" id="carte" hidden></div>
     <div class="liste" id="liste"></div>
-    <div class="fiche">Cliquer sur le terrain : déplacer le point visé. Glisser : tourner. Molette : zoomer. Clic droit ou Maj + glisser : se déplacer. Les lasers et les balises infrarouges ne se voient qu'en vision nocturne.</div>
+    <div class="fiche">Glisser : tourner. Molette : zoomer. Clic droit ou Maj + glisser : se déplacer. Effets libres : cliquer sur le terrain déplace le point visé.</div>
   </aside>
 </div>
-<div class="hud" id="hud">Effets<small id="sous">point visé à 30 m</small></div>
+<div class="hud" id="hud">Effets<small id="sous"></small></div>
+<div id="etiq"></div>
 <div class="load" id="load">Chargement…</div>
 <script src="lib/three.min.js"></script>
 <script src="lib/GLTFLoader.js"></script>
@@ -90,118 +102,304 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 <script src="lib/vision.js"></script>
 <script>
 "use strict";
-const T=THREE,$=i=>document.getElementById(i),cv=$('view'),rnd=(a,b)=>a+Math.random()*(b-a);
+const T=THREE,$=i=>document.getElementById(i),cv=$('view'),rnd=(a,b)=>a+Math.random()*(b-a),lin=Fx.lin;
 const renderer=new T.WebGLRenderer({canvas:cv,antialias:true});renderer.outputEncoding=T.sRGBEncoding;renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
-const scene=new T.Scene(),cam=new T.PerspectiveCamera(42,1,0.3,9000);
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(42,1,0.3,9000);cam.layers.enable(1);
 const hemi=new T.HemisphereLight(0xffffff,0x5a5a48,1);scene.add(hemi);
-const sun=new T.DirectionalLight(0xffffff,1.5);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-70,right:70,top:70,bottom:-70,near:10,far:900});sun.shadow.bias=-0.0006;sun.shadow.normalBias=0.3;scene.add(sun);scene.add(sun.target);
+const sun=new T.DirectionalLight(0xffffff,1.5);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-80,right:80,top:80,bottom:-80,near:10,far:900});sun.shadow.bias=-0.0006;sun.shadow.normalBias=0.3;scene.add(sun);scene.add(sun.target);
 const M=Paysage.monter(scene,cam,renderer,{hemi,sun}),V=Vision.creer(renderer);
 let W=null;const sol=(x,z)=>W?W.haut(x,z):0;
 const FX=Fx.create(scene,{camera:cam,sol});
 /* ---------- caméra ---------- */
-let az=2.5,el=0.2,dist=34,cible=new T.Vector3();
-function placeCam(){const L=Paysage.TAILLE/2-6;cible.x=Math.max(-L,Math.min(L,cible.x));cible.z=Math.max(-L,Math.min(L,cible.z));cible.y=sol(cible.x,cible.z)+1.4;
+let az=2.5,el=0.2,dist=34,cible=new T.Vector3(),cy=1.4;
+function placeCam(){const B=Paysage.TAILLE/2-6;cible.x=Math.max(-B,Math.min(B,cible.x));cible.z=Math.max(-B,Math.min(B,cible.z));cible.y=sol(cible.x,cible.z)+cy;
   cam.position.set(cible.x+Math.cos(az)*Math.cos(el)*dist,cible.y+Math.sin(el)*dist,cible.z+Math.sin(az)*Math.cos(el)*dist);
-  const hs=Math.abs(cam.position.x)<L&&Math.abs(cam.position.z)<L?sol(cam.position.x,cam.position.z)+1.2:-1e9;if(cam.position.y<hs)cam.position.y=hs;cam.lookAt(cible);}
+  const hs=Math.abs(cam.position.x)<B&&Math.abs(cam.position.z)<B?sol(cam.position.x,cam.position.z)+1.2:-1e9;if(cam.position.y<hs)cam.position.y=hs;cam.lookAt(cible);}
 let drag=null;
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,pan:e.button===2||e.shiftKey};cv.setPointerCapture(e.pointerId);});
 cv.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;
   if(drag.pan){const k=dist*0.0016;cible.x+=(Math.sin(az)*dx-Math.cos(az)*dy)*k;cible.z+=(-Math.cos(az)*dx-Math.sin(az)*dy)*k;}else{az-=dx*0.007;el=Math.max(0.02,Math.min(1.45,el+dy*0.005));}placeCam();});
-cv.addEventListener('pointerup',e=>{if(drag&&Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0)<5&&!drag.pan)viser(e);drag=null;});
-cv.addEventListener('wheel',e=>{e.preventDefault();dist=Math.max(4,Math.min(400,dist*(1+Math.sign(e.deltaY)*0.12)));placeCam();},{passive:false});
+cv.addEventListener('pointerup',e=>{if(drag&&Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0)<5&&!drag.pan&&SC&&SC.def.id==='libre')viser(e);drag=null;});
+cv.addEventListener('wheel',e=>{e.preventDefault();dist=Math.max(4,Math.min(500,dist*(1+Math.sign(e.deltaY)*0.12)));placeCam();},{passive:false});
 function taille(){const w=cv.clientWidth,h=cv.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();FX.hauteurVue=h;}
 window.addEventListener('resize',taille);
-/* ---------- mise en place : trois tireurs, un pick-up, un point visé ---------- */
-const O={x:0,z:0,d:[1,0]},PV=[0,0,0];let MODEL=null,TIREURS=[],PICK=null,pickFeu=null;
-const mire=new T.Mesh(new T.RingGeometry(0.55,0.7,40),new T.MeshBasicMaterial({color:0xe3b23c,transparent:true,opacity:0.8,depthTest:false,side:T.DoubleSide}));mire.rotation.x=-Math.PI/2;mire.renderOrder=20;mire.layers.set(1);scene.add(mire);cam.layers.enable(1);
-function poserMire(x,z){PV[0]=x;PV[2]=z;PV[1]=sol(x,z);mire.position.set(x,PV[1]+0.12,z);$('sous').textContent='point visé à '+Math.round(Math.hypot(x-O.x,z-O.z))+' m';orienter();}
-function viser(e){const r=cv.getBoundingClientRect(),v=new T.Vector3((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1,0.5).unproject(cam).sub(cam.position).normalize(),p=cam.position.clone();
-  for(let t=1;t<900;t+=Math.max(0.5,t*0.012)){const x=p.x+v.x*t,y=p.y+v.y*t,z=p.z+v.z*t;if(Math.abs(x)>316||Math.abs(z)>316)return;if(y<sol(x,z)){poserMire(x,z);return;}}}
-function libre(x,z,r){if(Math.abs(x)>290||Math.abs(z)>290||W.eauA(x,z)!=null&&W.eauA(x,z)>W.haut(x,z)-0.05||W.pente(x,z)>0.16)return false;
-  for(const n in W.items){if(/^(herbe|fleurs|caillou)/.test(n))continue;const L=W.items[n];for(let k=0;k<L.length;k++)if(Math.hypot(L[k][0]-x,L[k][2]-z)<r)return false;}return true;}
-function choisirPlace(){const F=W.foyer;for(let r=30;r<240;r+=10)for(let a=0;a<6.28;a+=0.4){const x=F.x+Math.cos(a)*r,z=F.z+Math.sin(a)*r;if(!libre(x,z,9))continue;
-    for(let b=0;b<6.28;b+=0.5){const dx=Math.cos(b),dz=Math.sin(b);if(libre(x+dx*30,z+dz*30,7)&&libre(x+dx*15,z+dz*15,5)&&libre(x+dx*44-dz*6,z+dz*44+dx*6,6)){O.x=x;O.z=z;O.d=[dx,dz];return;}}}
-  O.x=F.x+40;O.z=F.z;O.d=[1,0];}
-function tireur(role,post,dl){const o=T.SkeletonUtils.clone(MODEL.tpl),kit=SoldierKit.habiller(o,{role,camp:'ally',palette:'realiste',variante:'std',brassard:null});
-  const g=new T.Group();g.add(o);g.userData.therm='perso';const x=O.x-O.d[1]*dl,z=O.z+O.d[0]*dl;g.position.set(x,sol(x,z),z);scene.add(g);
-  const mixer=new T.AnimationMixer(o),clip=n=>mixer.clipAction(MODEL.clips[n]);const lance=role==='AT';
-  const base=clip(post==='genou'?'Rifle_Crouch_Idle_Loop':post==='couche'?'Rifle_Prone_Idle_Loop':'Rifle_Aim_Idle_Loop'),feu=clip(post==='genou'?'Rifle_Crouch_Fire_Loop':post==='couche'?'Rifle_Prone_Fire_Loop':'Rifle_Fire_Loop');
-  base.play();feu.play();feu.setEffectiveWeight(0);kit.pose(lance?'lanceur':'mains');if(kit.flamme)kit.flamme.visible=false;
-  const pt=p=>{const n=new T.Object3D();n.position.set(p[0],p[1],p[2]);kit.osArme.add(n);return n;};
-  const u={g,kit,mixer,base,feu,lance,bouche:kit.bouche?pt(kit.bouche):null,av:kit.tube?pt([kit.tube.x,kit.tube.av,kit.tube.z]):null,ar:kit.tube?pt([kit.tube.x,kit.tube.ar,kit.tube.z]):null,tir:0,cad:0,laser:null,balise:null,x,z};
-  TIREURS.push(u);return u;}
-const _v=new T.Vector3();
+/* ---------- repère de scène : origine O, axe d. loc(x,z) : x vers la droite, z vers l'avant ---------- */
+const O={x:0,z:0,d:[1,0]};let MODEL=null,SC=null,VIT=1;const PV=[0,0,0],_v=new T.Vector3();
+const loc=(x,z,h)=>{const X=O.x+O.d[1]*x+O.d[0]*z,Z=O.z-O.d[0]*x+O.d[1]*z;return [X,sol(X,Z)+(h||0),Z];};
+const dirL=(x,z)=>[O.d[1]*x+O.d[0]*z,-O.d[0]*x+O.d[1]*z];
+const capL=a=>Math.atan2(O.d[0],O.d[1])+a;               // angle local (0 = vers l'avant) -> lacet monde
 function monde(n){n.updateWorldMatrix(true,false);n.getWorldPosition(_v);return [_v.x,_v.y,_v.z];}
-function orienter(){TIREURS.forEach(u=>{u.g.rotation.y=Math.atan2(PV[0]-u.x,PV[2]-u.z);u.g.updateMatrixWorld(true);});}
-function installer(){TIREURS.forEach(u=>scene.remove(u.g));TIREURS=[];if(PICK)scene.remove(PICK.racine);choisirPlace();
-  tireur('FUS','debout',-2.2);tireur('MIT','couche',0);tireur('AT','genou',2.4);
-  Vehicules.charger('pickup',{palette:'realiste'},k=>{PICK=k;const x=O.x+O.d[0]*44-O.d[1]*6,z=O.z+O.d[1]*44+O.d[0]*6;k.racine.position.set(x,sol(x,z),z);k.racine.rotation.y=Math.atan2(O.d[0],O.d[1])+1.9;scene.add(k.racine);k.pos=[x,sol(x,z),z];});
-  poserMire(O.x+O.d[0]*30,O.z+O.d[1]*30);cible.set(O.x+O.d[0]*14,0,O.z+O.d[1]*14);az=Math.atan2(-O.d[1],-O.d[0])+0.75;el=0.2;dist=36;placeCam();}
-/* ---------- effets ---------- */
-function coup(u,t){const a=monde(u.bouche),b=[PV[0]+rnd(-0.5,0.5),PV[1]+rnd(0.1,0.9),PV[2]+rnd(-0.5,0.5)],L=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]),d=[(b[0]-a[0])/L,(b[1]-a[1])/L,(b[2]-a[2])/L];
-  FX.tir(a,d,{t:t||1,lumiere:M.jour<0.4});if(u.kit.flamme){u.kit.flamme.visible=true;setTimeout(()=>{u.kit.flamme.visible=false;},45);}
+function libre(x,z,r){if(Math.abs(x)>270||Math.abs(z)>270||(W.eauA(x,z)!=null&&W.eauA(x,z)>W.haut(x,z)-0.05)||W.pente(x,z)>0.14)return false;
+  for(const n in W.items){if(/^(herbe|fleurs|caillou|ble|mais|fougere)/.test(n))continue;const I=W.items[n];for(let k=0;k<I.length;k++)if(Math.hypot(I[k][0]-x,I[k][2]-z)<r)return false;}return true;}
+function choisirPlace(){const F=W.foyer;let best=null,bs=-1;for(let r=30;r<250;r+=12)for(let a=0;a<6.28;a+=0.35){const x=F.x+Math.cos(a)*r,z=F.z+Math.sin(a)*r;if(!libre(x,z,10))continue;
+    for(let b=0;b<6.28;b+=0.45){const dx=Math.cos(b),dz=Math.sin(b);let s=0;for(const k of [-30,-15,12,24,36,48])if(libre(x+dx*k,z+dz*k,7))s++;if(s>bs){bs=s;best=[x,z,dx,dz];}}if(bs>=6)break;}
+  if(best){O.x=best[0];O.z=best[1];O.d=[best[2],best[3]];}else{O.x=F.x+40;O.z=F.z;}}
+/* champ dégagé autour de la scène : arbres, haies, buissons et rochers retirés dans un rayon de 95 m (les bâtiments restent) */
+function degager(){const cx=O.x+O.d[0]*12,cz=O.z+O.d[1]*12;for(const n in W.items){if(/^(herbe|fleurs|ble|mais|ferme|grange|hangar|chalet|maison|chapelle|mur_|cloture|barriere|poteau|pylone|pont|passerelle|puits)/.test(n))continue;const I=W.items[n];let k=0;for(let i=0;i<I.length;i++)if(Math.hypot(I[i][0]-cx,I[i][2]-cz)>95)I[k++]=I[i];I.length=k;}}
+/* ---------- acteurs ---------- */
+const POSTURES={repos:'Rifle_Idle_Loop',debout:'Rifle_Aim_Idle_Loop',genou:'Rifle_Crouch_Idle_Loop',couche:'Rifle_Prone_Idle_Loop',mort:'Death01'},FEU={debout:'Rifle_Fire_Loop',repos:'Rifle_Fire_Loop',genou:'Rifle_Crouch_Fire_Loop',couche:'Rifle_Prone_Fire_Loop'};
+function pose(u,k){if(u.post===k)return;const a=u.act[k],b=u.act[u.post];a.reset();a.enabled=true;a.setEffectiveWeight(1);if(k==='mort'){a.setLoop(T.LoopOnce,1);a.clampWhenFinished=true;}a.play();if(b){b.crossFadeTo(a,0.25,false);}u.post=k;
+  if(u.kit.tube)u.kit.pose(k==='genou'||k==='debout'?'lanceur':'mains');}
+function soldat(role,camp,variante,x,z,face,post){const o=T.SkeletonUtils.clone(MODEL.tpl),kit=SoldierKit.habiller(o,{role,camp,palette:'lisible',variante:variante||'std',brassard:null});
+  const g=new T.Group();g.add(o);g.userData.therm='perso';const p=loc(x,z);g.position.set(p[0],p[1],p[2]);g.rotation.y=capL(face||0);scene.add(g);SC.G.push(g);
+  const mixer=new T.AnimationMixer(o),act={};for(const k in POSTURES)act[k]=mixer.clipAction(MODEL.clips[POSTURES[k]]);const tirs={};for(const k in FEU){tirs[k]=mixer.clipAction(MODEL.clips[FEU[k]]);tirs[k].play();tirs[k].setEffectiveWeight(0);}
+  if(kit.flamme)kit.flamme.visible=false;const pt=q=>{const n=new T.Object3D();n.position.set(q[0],q[1],q[2]);kit.osArme.add(n);return n;};
+  const u={g,kit,mixer,act,tirs,camp,post:null,home:post||'genou',bouche:kit.bouche?pt(kit.bouche):null,av:kit.tube?pt([kit.tube.x,kit.tube.av,kit.tube.z]):null,ar:kit.tube?pt([kit.tube.x,kit.tube.ar,kit.tube.z]):null,chaud:0,x:p[0],z:p[2],y:p[1]};
+  pose(u,u.home);SC.U.push(u);return u;}
+function face(u,p){u.g.rotation.y=Math.atan2(p[0]-u.x,p[2]-u.z);u.g.updateMatrixWorld(true);}
+function vehicule(id,x,z,rot,opt){let k=null;Vehicules.charger(id,Object.assign({palette:'lisible'},opt||{}),v=>{k=v;});if(!k)return null;const p=loc(x,z);k.racine.position.set(p[0],p[1],p[2]);k.racine.rotation.y=capL(rot||0);scene.add(k.racine);SC.G.push(k.racine);k.pos=p;k.E={};SC.V.push(k);return k;}
+function mur(x,z,larg,rot,nom){nom=nom||'mur_pierre_1';const bb=Paysage.emprise(nom);if(!bb)return;const lon=bb[2]-bb[0],n=Math.max(1,Math.round(larg/lon)),c=Math.cos(rot||0),s=Math.sin(rot||0);
+  for(let i=0;i<n;i++){const o=(i-(n-1)/2)*lon,p=loc(x+o*c,z-o*s),g=M.poser(nom,p[0],p[1]-0.05,p[2],capL(rot||0));if(g)SC.G.push(g);}}
+function decor(nom,x,z,rot,ech){const p=loc(x,z),g=M.poser(nom,p[0],p[1],p[2],capL(rot||0),ech);if(g)SC.G.push(g);return g;}
+function etiquette(txt,p,vie){const e=document.createElement('div');e.textContent=txt;$('etiq').appendChild(e);const t={e,p:new T.Vector3(p[0],p[1],p[2]),vie:vie||0,age:0};SC.tags.push(t);return t;}
+const LOS_ON=new T.LineBasicMaterial({color:new T.Color(0xc8452f).convertSRGBToLinear()}),LOS_OFF=new T.LineDashedMaterial({color:new T.Color(0x9aa1a8).convertSRGBToLinear(),dashSize:0.8,gapSize:0.7});
+function visee(a,b){const l=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(a[0],a[1],a[2]),new T.Vector3(b[0],b[1],b[2])]),LOS_ON);l.computeLineDistances();l.userData={a:{x:a[0],y:a[1],z:a[2]},b:{x:b[0],y:b[1],z:b[2]},fx:true};l.frustumCulled=false;scene.add(l);SC.G.push(l);SC.los.push(l);return l;}
+function majVisees(S,dt,txt){S.lt=(S.lt||0)+dt;if(S.lt<0.2)return;S.lt=0;let n=0;S.los.forEach(l=>{const m=FX.opacity(l.userData.a,l.userData.b)>1.1;if(m)n++;l.material=m?LOS_OFF:LOS_ON;});S.live=(txt||'Lignes de visée masquées')+' : '+n+' sur '+S.los.length;}
+const VENT=[1.6,0.4];                                      // vent dans le repère de la scène
+function flecheVent(x,z){const sh=new T.Shape();[[0,-0.22],[2.6,-0.22],[2.6,-0.7],[3.8,0],[2.6,0.7],[2.6,0.22],[0,0.22]].forEach((p,i)=>i?sh.lineTo(p[0],p[1]):sh.moveTo(p[0],p[1]));
+  const m=new T.Mesh(new T.ShapeGeometry(sh),new T.MeshBasicMaterial({color:new T.Color(0xdfe6ec).convertSRGBToLinear(),transparent:true,opacity:0.85,depthWrite:false,depthTest:false,side:T.DoubleSide}));m.rotation.x=-Math.PI/2;m.userData.fx=true;m.renderOrder=20;
+  const g=new T.Group();g.add(m);const p=loc(x,z,0.25),w=dirL(VENT[0],VENT[1]);g.position.set(p[0],p[1],p[2]);g.rotation.y=-Math.atan2(w[1],w[0]);scene.add(g);SC.G.push(g);SC.fleche=g;etiquette('Vent',loc(x+1,z+2.4,0.3));}
+function lancer(a,b,Tv,h,cb){const m=new T.Mesh(new T.CylinderGeometry(0.035,0.035,0.13,8),new T.MeshStandardMaterial({color:0x2c302a,roughness:0.8}));m.castShadow=true;scene.add(m);const p={m,a:new T.Vector3(a[0],a[1],a[2]),b:new T.Vector3(b[0],b[1],b[2]),T:Tv,h,t:0,cb};SC.proj.push(p);return p;}
+function coup(u,b,o){o=o||{};if(!u.bouche||u.post==='mort')return;const a=monde(u.bouche),Ld=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2])||1,d=[(b[0]-a[0])/Ld,(b[1]-a[1])/Ld,(b[2]-a[2])/Ld];
+  FX.tir(a,d,{t:o.t||1,lumiere:M.jour<0.4});u.chaud=0.12;if(u.kit.flamme){u.kit.flamme.visible=true;u.flam=0.045;}
   FX.douille([a[0]-d[0]*0.45,a[1]+0.02,a[2]-d[2]*0.45],[d[2]*rnd(1.4,2.2)-d[0]*0.4,rnd(1.2,2),-d[0]*rnd(1.4,2.2)-d[2]*0.4]);
-  const tv=FX.tracer(a,b,320,false),eau=W.eauA(b[0],b[2])!=null&&W.eauA(b[0],b[2])>W.haut(b[0],b[2]);FX.after(tv,()=>FX.impact([b[0],sol(b[0],b[2])+0.03,b[2]],{eau,dur:Math.random()<0.25}));}
-function rafale(u,n,cad,t){u.tir=n;u.cad=cad;u.tt=0;u.taille=t;}
-function roquette(){const u=TIREURS[2],a=monde(u.av),r=monde(u.ar),b=[PV[0],PV[1]+0.3,PV[2]],L=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]),d=[(b[0]-a[0])/L,(b[1]-a[1])/L,(b[2]-a[2])/L];
-  FX.depart(a,d,{arriere:r});FX.roquette(a,b,{s:1});}
+  const tv=FX.tracer(a,b,o.v||320,u.camp==='enemy');if(o.surf)FX.after(tv,()=>FX.impact(b,{dur:o.surf==='mur',eau:o.surf==='eau',ennemi:u.camp==='enemy'}));}
+function rafale(u,t0,n,gap,choix,t){for(let i=0;i<n;i++)FX.after(t0+i*gap,()=>{const r=choix();coup(u,r.p,{surf:r.s,t});});}
+function roquette(u,b,o){const a=monde(u.av),r=monde(u.ar),Ld=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]),d=[(b[0]-a[0])/Ld,(b[1]-a[1])/Ld,(b[2]-a[2])/Ld];FX.depart(a,d,{arriere:r});return FX.roquette(a,b,o);}
+function obus(p,s,o){FX.tracer([p[0]-3,p[1]+48,p[2]-14],[p[0],p[1]+0.3,p[2]],150,'dark');FX.after(0.34,()=>FX.explosion(p,s,o));}
+function detruire(k,t){k.epave(true);const p=k.pos;SC.tenus.push(FX.feu([p[0],p[1]+k.haut*0.55,p[2]],{t:t||2.2}));}
+/* ---------- mises en situation ---------- */
+const CATS=[['fum','Fumées'],['tir','Tirs'],['exp','Explosions'],['mob','Engins'],['nuit','Nuit et optronique']];
+const SCENES=[
+{id:'ecran',cat:'fum',nom:'Écran de fumée',duree:44,cam:[-2.3,0.42,66,1,7],
+ info:{Emploi:'Masquer un bond, un repli ou la relève d\'un blessé',Lecture:'Traits rouges : lignes de visée de l\'ennemi. Ils passent en pointillé gris dès que la fumée les coupe',Vent:'Le nuage dérive et s\'étire ; il se lance au vent de la zone à masquer',Durée:'Raccourcie ici, à régler sur la grenade en dotation'},
+ monter(S){[[-4,-12],[0,-13],[4,-12]].forEach((p,i)=>{mur(p[0],p[1]+0.9,2.4);soldat(i===1?'CE':'FUS','ally','std',p[0],p[1],0,'genou');});
+   mur(0,25.2,5.5);const e=soldat('FUS','enemy','std',-1.2,26.1,Math.PI,'genou');soldat('MG','enemy','std',1.4,26.2,Math.PI,'genou');
+   S.U.slice(0,3).forEach(u=>visee(loc(-1.2,25.3,1.25),[u.x,u.y+1.0,u.z]));flecheVent(-17,-5);S.P=loc(-8,6);},
+ jouer(S){const P=S.P;FX.after(0.8,()=>lancer(loc(0.25,-12.7,1.35),[P[0],P[1]+0.05,P[2]],1.8,5.5,p=>{scene.remove(p.m);FX.fumigene(P,{duree:27});}));},
+ tic(S,dt){majVisees(S,dt);}},
+{id:'marquage',cat:'fum',nom:'Fumigène de marquage',duree:30,teinte:true,cam:[-2.5,0.3,38,3,3],
+ info:{Emploi:'Baliser une zone de poser, marquer une position amie ou désigner un objectif',Couleur:'Fixée par l\'ordre ; quatre teintes au choix dans le panneau',Limite:'Visible aussi de l\'ennemi, et le vent couche le panache'},
+ monter(S){soldat('RAD','ally','std',-3,-2,0.6,'genou');soldat('FUS','ally','std',-5.6,-0.4,-1.9,'genou');flecheVent(-8,8);S.P=loc(1.5,3.5);},
+ jouer(S){const P=S.P;FX.after(0.6,()=>lancer(loc(-2.8,-1.7,1.3),[P[0],P[1]+0.05,P[2]],1.0,1.6,p=>{scene.remove(p.m);FX.fumigene(P,{couleur:+$('teinte').value,duree:22,debit:10,t:0.7});}));}},
+{id:'pots',cat:'fum',nom:'Pots fumigènes d\'un blindé',duree:30,veh:['apc'],cam:[-2.2,0.36,80,0,12],
+ info:{Emploi:'Se dérober à un tir antichar : le blindé se masque puis recule ou change de poste',Séquence:'Salve de pots tirée en éventail, écran formé en quelques secondes à une trentaine de mètres',Lecture:'Traits rouges : visée du poste antichar ennemi, coupée par l\'écran',Limite:'Écran bref ; il ne protège pas d\'un tir déjà parti'},
+ monter(S){S.v=vehicule('apc',0,-8,0);soldat('RPG','enemy','std',-2,46,Math.PI,'genou');soldat('FUS','enemy','std',2.5,47,Math.PI,'genou');mur(0,45.2,6);
+   [[-1.2,1.6],[1.2,1.6],[0,2.2]].forEach(q=>visee(loc(-2,45.4,1.3),loc(q[0],-8,q[1])));flecheVent(-22,6);S.recul=0;},
+ reset(S){S.recul=0;const p=loc(0,-8);S.v.racine.position.set(p[0],p[1],p[2]);},
+ jouer(S){for(let i=0;i<6;i++){const a=(i-2.5)*0.2,b=loc(Math.sin(a)*30,-8+Math.cos(a)*30);FX.after(1.5+i*0.07,()=>{const a0=loc(0,-6,2.2);FX.fire.add({p:a0,size:0.25,grow:0.8,life:0.08,alpha:1,fin:0.005,kind:1,c:lin(0xffe0a0),drag:0,wind:0});
+     lancer(a0,[b[0],b[1]+0.1,b[2]],1.5,6,p=>{scene.remove(p.m);FX.fumigene(b,{duree:20,debit:13,t:1.35});});});}FX.after(5,()=>{S.recul=1;});FX.after(11,()=>{S.recul=0;});},
+ tic(S,dt){majVisees(S,dt,'Visées antichars coupées');if(S.recul){const r=S.v.racine,dv=dirL(0,-3.2*dt);r.position.x+=dv[0];r.position.z+=dv[1];r.position.y=sol(r.position.x,r.position.z);S.v.E.roule=-3.2;}else S.v.E.roule=0;}},
+{id:'toxique',cat:'fum',nom:'Nuage toxique',duree:40,cam:[-2.4,0.4,84,4,12],
+ info:{Phénomène:'Un gaz plus lourd que l\'air rampe au sol, remplit les creux et suit le vent',Lecture:'Secteur orange : zone sous le vent à évacuer ou à traverser masque mis',Conduite:'Alerte, masque, se placer au vent ou en hauteur, rendre compte',Limite:'Teinte et durée d\'illustration : un toxique réel peut être invisible'},
+ monter(S){soldat('CE','ally','nrbc',-9,-10,0.5,'genou');soldat('FUS','ally','nrbc',-12,-12,0.5,'genou');soldat('FUS','ally','nrbc',-6.5,-13,0.4,'genou');S.P=loc(0,4);flecheVent(-20,2);
+   const w=dirL(VENT[0],VENT[1]);S.tenus.push(FX.zone(S.P,{r:60,cap:Math.atan2(w[0],w[1]),ouverture:0.7,hex:0xe58a2e,op:0.16}));etiquette('Zone sous le vent',loc(26,12,0.5));decor('tas_bois_1',0.4,4.6,0.4);},
+ jouer(S){FX.after(1,()=>{FX.fumigene(S.P,{couleur:0xb9bb4e,lourd:true,duree:32,debit:11,t:1.3});});}},
+{id:'tir',cat:'tir',nom:'Tirs et impacts',duree:12,cam:[-2.05,0.24,42,0,0.5],
+ info:{'Départ':'Flamme brève à la bouche, voile de fumée, douille éjectée. De nuit, la flamme éclaire le tireur','Traçantes':'Donnent l\'axe et l\'origine du tir. Claires pour les alliés, rouges pour l\'ennemi',Impacts:'Gerbe de terre au sol, étincelles et poussière sur un mur, parfois un ricochet : c\'est ce qui signale un tir reçu'},
+ monter(S){mur(-2.5,-9.1,2.4);soldat('FUS','ally','std',-2.5,-10,0,'genou');soldat('MIT','ally','std',2.5,-10.2,0,'couche');mur(0,11,7);soldat('FUS','enemy','std',-1.6,11.9,Math.PI,'genou');soldat('FUS','enemy','std',1.8,11.9,Math.PI,'genou');},
+ jouer(S){const U=S.U,loin=()=>{const r=Math.random();return r<0.5?{p:loc(rnd(-3.3,3.3),10.7,rnd(0.15,0.9)),s:'mur'}:r<0.85?{p:loc(rnd(-4.5,4.5),rnd(5.5,10.3),0.03),s:'sol'}:{p:loc(rnd(-5,5),44,rnd(1.2,2.2)),s:null};},
+     pres=()=>{const r=Math.random();return r<0.45?{p:loc(rnd(-3.6,-1.4),-8.8,rnd(0.15,0.9)),s:'mur'}:r<0.85?{p:loc(rnd(-5,5),rnd(-8.5,-4),0.03),s:'sol'}:{p:loc(rnd(-5,5),-42,rnd(1.2,2)),s:null};};
+   [0.8,2.7,4.5,6.4,8.2,10.1].forEach(t=>rafale(U[0],t,3,0.09,loin));[1.5,5.0,8.6].forEach(t=>rafale(U[1],t,8,0.075,loin,1.5));[3.3,9.3].forEach(t=>rafale(U[2],t,3,0.09,pres));rafale(U[3],6.9,4,0.09,pres);}},
+{id:'battue',cat:'tir',nom:'Tir de suppression',duree:16,cam:[-2.2,0.34,78,0,10],
+ info:{Emploi:'Fixer l\'ennemi : il reste couché, ne tire plus et ne voit plus l\'élément qui manœuvre',Lecture:'Les impacts groupés dessinent la zone battue (cercle rouge) ; les traçantes donnent l\'axe',Rythme:'Rafales courtes et régulières, relais entre tireurs pour ne jamais laisser de silence',Limite:'Forte consommation : la manœuvre doit aboutir avant la fin des munitions'},
+ monter(S){soldat('MIT','ally','std',-2,-14,0,'couche');soldat('MIT','ally','std',3,-15,0,'couche');soldat('CE','ally','std',6,-16,0,'genou');mur(0,33.2,7);
+   soldat('FUS','enemy','std',-2,34.4,Math.PI,'couche');soldat('MG','enemy','std',1,34.6,Math.PI,'couche');soldat('FUS','enemy','std',3.4,34.3,Math.PI,'couche');
+   S.tenus.push(FX.zone(loc(0.5,33.5),{r:6.5,hex:0xc8452f,op:0.1}));etiquette('Zone battue',loc(-7.5,33.5,0.4));},
+ jouer(S){const U=S.U,z=()=>{const r=Math.random();return r<0.3?{p:loc(rnd(-3.4,3.4),33,rnd(0.2,0.9)),s:'mur'}:{p:loc(rnd(-5,6),rnd(28.5,38),0.03),s:'sol'};};
+   for(let k=0;k<7;k++){rafale(U[0],0.6+k*2.1,7,0.08,z,1.5);rafale(U[1],1.65+k*2.1,7,0.08,z,1.5);}}},
+{id:'at',cat:'tir',nom:'Tir antichar, souffle arrière',duree:17,veh:['apcE'],cam:[-2.05,0.3,92,0,-1],
+ info:{'Départ':'Flamme à l\'avant, souffle et poussière projetés à l\'arrière',Zone:'Secteur orange : ni personnel ni obstacle derrière le tireur. Ouverture et profondeur provisoires, à régler selon l\'arme en dotation',Trajectoire:'Le sillage de fumée révèle le poste de tir',Impact:'Explosion sur la cible, engin détruit et en feu'},
+ monter(S){soldat('AT','ally','std',0,-8,0,'genou');soldat('CE','ally','std',2.8,-7.4,0,'genou');S.v=vehicule('apcE',0,24,Math.PI/2);
+   S.tenus.push(FX.zone(loc(0,-8.6),{r:18,cap:capL(Math.PI),ouverture:Math.PI/3,hex:0xe58a2e,op:0.24}));etiquette('Zone de souffle arrière',loc(0,-22,0.4));},
+ reset(S){S.v.epave(false);},
+ jouer(S){FX.after(1.8,()=>{const H=loc(rnd(-1.2,1.2),22.6,1.5);roquette(S.U[0],H,{fin:b=>{FX.explosion(b,1.5,{type:'vehicule',dirt:false});detruire(S.v,2.4);}});});}},
+{id:'char',cat:'tir',nom:'Tir d\'un char',duree:16,veh:['tank','tankE'],cam:[-2.5,0.24,100,2,10],
+ info:{'Départ':'Flamme, jets latéraux du frein de bouche et couronne de poussière : le poste est repéré au premier coup',Zone:'Secteur orange : danger de souffle pour le personnel à pied devant et sur les côtés de la bouche',Lecture:'Le projectile arrive avant le bruit ; la cible touchée brûle',Conduite:'L\'infanterie d\'accompagnement se tient en arrière des flancs du char'},
+ monter(S){S.v=vehicule('tank',0,-12,0);S.c=vehicule('tankE',3,46,Math.PI*0.75);soldat('FUS','ally','std',-7,-17,0,'genou');soldat('FUS','ally','std',7,-18,0,'genou');
+   S.tenus.push(FX.zone(loc(0,-7),{r:26,cap:capL(0),ouverture:1.9,hex:0xe58a2e,op:0.2}));etiquette('Danger de souffle',loc(-13,6,0.4));},
+ reset(S){S.c.epave(false);},
+ jouer(S){FX.after(2.5,()=>{const v=S.v,bb=new T.Box3().setFromObject(v.armes[0]||v.racine),f=dirL(0,1),m=[(bb.min.x+bb.max.x)/2,(bb.min.y+bb.max.y)/2,(bb.min.z+bb.max.z)/2],lg=Math.max(bb.max.x-bb.min.x,bb.max.z-bb.min.z)/2;
+     const a=[m[0]+f[0]*lg,m[1],m[2]+f[1]*lg],b=[S.c.pos[0],S.c.pos[1]+1.6,S.c.pos[2]];FX.canon(a,[f[0],0,f[1]],{t:1.3});const tv=FX.tracer(a,b,700,false);FX.after(tv,()=>{FX.explosion(b,1.7,{type:'vehicule',dirt:false});detruire(S.c,2.8);});});}},
+{id:'grenade',cat:'exp',nom:'Grenade à main',duree:13,cam:[-2.15,0.36,56,0,3],
+ info:{Séquence:'Lancer depuis un couvert, rebond, explosion à la fin du retard',Effets:'Éclair, gerbe de terre, fumée sombre vite dissipée, trace au sol',Rayons:'Rouge : zone d\'efficacité. Orange : zone dangereuse. Valeurs provisoires (5 m et 15 m), à remplacer par celles de la grenade en dotation'},
+ monter(S){mur(0,-8.7,2.4);soldat('CE','ally','std',0,-9.6,0,'genou');mur(-3.2,-9.3,2.4);soldat('FUS','ally','std',-3.2,-10.2,0,'genou');mur(0,9.4,5);soldat('FUS','enemy','std',-1.3,10.5,Math.PI,'genou');soldat('MG','enemy','std',1.3,10.7,Math.PI,'genou');S.P=loc(0.2,12);},
+ jouer(S){const P=S.P,R=loc(0.2,10.6,0.05);FX.after(1,()=>lancer(loc(0.25,-9.4,1.45),R,1.9,6,p1=>{scene.remove(p1.m);const p2=lancer(R,[P[0],P[1]+0.05,P[2]],0.55,0.4);
+     FX.after(1.5,()=>{scene.remove(p2.m);FX.explosion(P,1,{radius:5});FX.ring(P,15,0xe58a2e,3.2);etiquette('5 m',loc(-4.8,12,0.3),3.2);etiquette('15 m',loc(-14.8,12,0.3),3.2);FX.after(0.1,()=>{pose(S.U[2],'mort');pose(S.U[3],'mort');});});}));}},
+{id:'incend',cat:'exp',nom:'Grenade incendiaire',duree:22,cam:[-2.2,0.34,52,0,6],
+ info:{Emploi:'Détruire un matériel ou interdire un passage, pas neutraliser du personnel',Effets:'Gerbe de fragments blancs, foyer très chaud et fumée blanche épaisse pendant plusieurs dizaines de secondes',Lecture:'Le foyer reste visible de loin, de nuit comme en vision thermique',Limite:'Risque d\'incendie ; effet local'},
+ monter(S){mur(0,-8.7,2.4);soldat('FUS','ally','std',0,-9.6,0,'genou');decor('tas_bois_1',0,12,0.3);decor('tas_bois_1',1.8,13,1.2);S.P=loc(0.6,12.4);},
+ jouer(S){const P=S.P;FX.after(1,()=>lancer(loc(0.25,-9.4,1.45),[P[0],P[1]+0.05,P[2]],2,6.5,p=>{scene.remove(p.m);S.tenus.push(FX.incendiaire(P,{duree:17,t:1.1}));}));}},
+{id:'breche',cat:'exp',nom:'Charge de brèche',duree:15,cam:[-2.75,0.3,40,-1,5],
+ info:{Séquence:'Pose de la charge, équipe en colonne à l\'abri du mur, mise à feu, grenade assourdissante, entrée immédiate',Effets:'Explosion sèche, gravats et poussière des deux côtés de la paroi',Sécurité:'Cercle orange : distance minimale provisoire (5 m), hors de l\'axe de la charge',Limite:'La poussière coupe la vue quelques secondes : entrer dedans, pas après'},
+ monter(S){mur(0,6,13,0,'mur_pise_1');[[-5.4,4.6],[-6.6,4.5],[-7.8,4.4],[-9,4.5]].forEach((p,i)=>soldat(i===0?'BRE':i===1?'CE':'FUS','ally','std',p[0],p[1],1.25,'genou'));
+   soldat('FUS','enemy','std',2,13,Math.PI,'repos');soldat('FUS','enemy','std',-2.5,15,2.6,'repos');S.P=loc(0,5.7,1.1);},
+ jouer(S){const P=S.P;FX.after(2.6,()=>{FX.explosion(P,0.75,{dirt:false});FX.ring(loc(0,5.7),5,0xe58a2e,3);etiquette('5 m',loc(-4.8,2,0.3),3);
+     for(const q of [-1,1])for(let i=0;i<14;i++){const v=dirL(rnd(-2.5,2.5),q*rnd(3,9));FX.puff('soft',{p:P,v:[v[0],rnd(0.2,2.4),v[1]],size:0.4,grow:1,life:rnd(2.5,4.5),alpha:0.55,fin:0.05,c:lin(0xc2b193),drag:1.6,rise:0.4,wind:0.5});}
+     FX.debris(P,16,7,0.09,[0.42,0.34,0.24]);});
+   FX.after(3.5,()=>{const b=loc(0.5,10,0.05);lancer(loc(-1.2,5.2,1.3),b,0.7,1.6,p=>{scene.remove(p.m);FX.eclair(b);});});}},
+{id:'mine',cat:'exp',nom:'Mine à effet dirigé',duree:15,cam:[-2.35,0.36,92,0,16],
+ info:{Emploi:'Embuscade ou défense d\'un point : gerbe d\'éclats tirée dans un seul secteur',Lecture:'Secteur rouge : zone d\'efficacité. Cercle orange : danger arrière et latéral pour les amis',Valeurs:'Ouverture 60°, portée 50 m, arrière 16 m : provisoires, à régler selon le matériel en dotation',Conduite:'Mise à feu commandée, depuis un abri hors du cercle orange'},
+ monter(S){S.P=loc(0,6,0.3);mur(-6,-13.2,2.4);soldat('CE','ally','std',-6,-14,0,'couche');soldat('FUS','ally','std',-9,-15,0,'couche');
+   [[-4,22],[1,28],[5,34],[-1,40]].forEach((p,i)=>soldat(i===1?'MG':'FUS','enemy','std',p[0],p[1],Math.PI+rnd(-0.3,0.3),'repos'));
+   S.tenus.push(FX.zone(S.P,{r:50,cap:capL(0),ouverture:1.05,hex:0xc8452f,op:0.12}));S.tenus.push(FX.zone(S.P,{r:16,hex:0xe58a2e,op:0.08}));etiquette('50 m',loc(0,57,0.3));etiquette('16 m',loc(-16,6,0.3));},
+ jouer(S){FX.after(2.5,()=>{const f=dirL(0,1);FX.mine(S.P,[f[0],0,f[1]],{portee:50,ouverture:1.05});FX.after(0.25,()=>S.U.slice(2).forEach(u=>pose(u,'mort')));});}},
+{id:'mortier',cat:'exp',nom:'Obus de mortier',duree:16,cam:[-2.45,0.32,92,0,-2],
+ info:{Arrivée:'Trajectoire plongeante, sans départ de coup visible',Effets:'Gerbe haute, fumée grise, cratère',Rayon:'Cercle rouge provisoire (20 m), à régler selon le calibre'},
+ monter(S){[-3,0,3].forEach((x,i)=>soldat(i===1?'CE':'FUS','ally','std',x,-27-(i===1?1:0),0,'couche'));mur(-3,8.6,4.6);mur(3.6,9.2,2.4,0.3);
+   soldat('FUS','enemy','std',-3,9.8,Math.PI,'genou');soldat('MG','enemy','std',0.5,11,Math.PI,'genou');soldat('FUS','enemy','std',3.6,10.6,Math.PI-0.3,'genou');},
+ jouer(S){[[1.6,[-7,17]],[4.2,[7,4]],[6.8,[0.5,12.5]],[9.4,[-2,8]]].forEach((e,i)=>{const p=loc(e[1][0],e[1][1]);FX.after(e[0]-0.34,()=>obus(p,2.2,{radius:20,ringLife:2.6}));
+     FX.after(e[0],()=>{etiquette('20 m',loc(e[1][0]-20,e[1][1],0.3),2.6);if(i===2)S.U.slice(3).forEach(u=>pose(u,'mort'));});});}},
+{id:'artillerie',cat:'exp',nom:'Salve d\'artillerie',duree:20,cam:[-2.5,0.3,170,0,26],
+ info:{Emploi:'Neutraliser ou détruire une position repérée, appuyer un assaut, arrêter une attaque',Lecture:'Cercle rouge : zone où tombent les coups d\'une salve. Les obus arrivent groupés mais dispersés',Sécurité:'Cercle orange : distance de sécurité provisoire (100 m) pour les troupes amies',Conduite:'L\'observateur corrige puis demande l\'efficacité ; il annonce les coups au but'},
+ monter(S){soldat('JTAC','ally','std',-2,-56,0,'couche');soldat('RAD','ally','std',1.5,-57,0,'couche');mur(-4,30,4.6);mur(5,33,4.6,0.4);
+   [[-4,31.2],[0,34],[5,34.4],[9,29]].forEach((p,i)=>soldat(i===1?'MG':'FUS','enemy','std',p[0],p[1],Math.PI,'genou'));S.P=loc(1,32);
+   S.tenus.push(FX.zone(S.P,{r:35,hex:0xc8452f,op:0.08}));S.tenus.push(FX.zone(S.P,{r:100,r0:99,hex:0xe58a2e,op:0.5}));etiquette('35 m',loc(-34,32,0.3));etiquette('100 m',loc(1,-68,0.3));},
+ jouer(S){for(let s=0;s<2;s++)for(let i=0;i<6;i++){const a=rnd(0,6.283),r=Math.sqrt(Math.random())*33,p=loc(1+Math.cos(a)*r,32+Math.sin(a)*r*0.7);FX.after(2+s*7+i*rnd(0.25,0.5),()=>obus(p,2.4,{long:i===0}));}
+   FX.after(3.2,()=>S.U.slice(2,4).forEach(u=>pose(u,'mort')));FX.after(10,()=>S.U.slice(4).forEach(u=>pose(u,'mort')));}},
+{id:'frappe',cat:'exp',nom:'Frappe aérienne',duree:22,veh:['fighter','pickup'],cam:[-2.55,0.28,210,0,40],
+ info:{Séquence:'Désignation de l\'objectif, passe de l\'avion, deux bombes à quelques dizaines de mètres d\'écart',Lecture:'Cercle rouge : zone d\'efficacité provisoire (40 m). Cercle orange : distance de sécurité amie provisoire (150 m)',Guidage:'Le laser de désignation ne se voit qu\'en vision nocturne',Conduite:'Tête baissée à l\'annonce des bombes ; compte rendu des effets après l\'impact'},
+ monter(S){const j=soldat('JTAC','ally','std',-2,-86,0,'genou');soldat('CE','ally','std',1.5,-87,0,'genou');S.c=vehicule('pickup',2,62,-1.9);[[-3,58],[6,60],[0,66]].forEach(p=>soldat('FUS','enemy','std',p[0],p[1],Math.PI,'repos'));
+   S.P=loc(2,62);S.av=vehicule('fighter',-400,62,Math.PI/2);S.av.racine.visible=false;S.las=FX.laser(monde(j.bouche),[S.P[0],S.P[1]+1,S.P[2]],{largeur:0.03});S.tenus.push(S.las);
+   S.tenus.push(FX.zone(S.P,{r:40,hex:0xc8452f,op:0.08}));S.tenus.push(FX.zone(S.P,{r:150,r0:149,hex:0xe58a2e,op:0.5}));etiquette('40 m',loc(-37,62,0.3));etiquette('150 m',loc(2,-87,0.3));S.ta=-1;},
+ reset(S){S.c.epave(false);S.ta=-1;S.av.racine.visible=false;},
+ jouer(S){FX.after(3,()=>{S.ta=0;S.av.racine.visible=true;});
+   FX.after(3+1.55,()=>{for(const k of [0,1]){const p=loc(2+(k?16:-4),62+(k?5:-2));FX.after(k*0.22+1.5,()=>{FX.tracer([p[0]-dirL(60,0)[0],p[1]+70,p[2]-dirL(60,0)[1]],[p[0],p[1]+0.3,p[2]],260,'dark');FX.after(0.36,()=>FX.explosion(p,3.6,{long:true}));});}
+     FX.after(2.1,()=>{S.U.slice(2).forEach(u=>pose(u,'mort'));detruire(S.c,2.6);});});},
+ tic(S,dt){if(S.ta>=0){S.ta+=dt;const x=-400+S.ta*210,p=loc(x,62),r=S.av.racine;r.position.set(p[0],S.P[1]+95,p[2]);if(x>500){S.ta=-1;r.visible=false;}}}},
+{id:'ied',cat:'exp',nom:'Engin explosif',duree:22,veh:['berline'],cam:[-2.6,0.26,104,3,-10],
+ info:{Effets:'Boule de feu brève, haute colonne de terre et de fumée, débris projetés loin, épave en feu',Rayon:'Cercle rouge provisoire (25 m), à régler selon la charge retenue',Durée:'La fumée persiste et signale la zone de loin'},
+ monter(S){S.v=vehicule('berline',5,2,0.08,{teinte:0xc9b78f});soldat('CE','ally','std',-2.5,-34,0,'genou');soldat('FUS','ally','std',2.5,-36,0.3,'genou');},
+ reset(S){S.v.epave(false);},
+ jouer(S){const P=loc(5,2,0.5);FX.after(2.5,()=>{FX.explosion(P,3.6,{long:true,radius:25,ringLife:3.6});etiquette('25 m',loc(-20,2,0.3),3.6);
+     for(let i=0;i<18;i++)FX.puff('soft',{p:[P[0]+rnd(-1,1),P[1]+0.5,P[2]+rnd(-1,1)],v:[rnd(-2,2),rnd(9,22),rnd(-2,2)],size:0.9,grow:1.6,life:rnd(5,9),alpha:0.7,fin:0.1,c:lin(Math.random()<0.5?0x4a443c:0x77684f),drag:1.1,rise:1.6,wind:0.8});
+     detruire(S.v,2.6);});}},
+{id:'drone',cat:'exp',nom:'Largage par drone',duree:14,cam:[-2.3,0.32,62,0,8],
+ info:{Emploi:'Frapper derrière un couvert ou dans une tranchée, sans exposer personne',Séquence:'Stationnaire à la verticale, largage, chute d\'environ deux secondes',Lecture:'Rouge : zone d\'efficacité, orange : zone dangereuse, valeurs provisoires de la grenade',Parade:'Guet aérien, couvert par le dessus, dispersion'},
+ monter(S){mur(-3,-13.2,2.4);soldat('DRO','ally','std',-3,-14,0,'genou');soldat('FUS','ally','std',-6,-15,0,'genou');mur(0,19.2,6);soldat('FUS','enemy','std',-1.5,20.4,Math.PI,'genou');soldat('MG','enemy','std',1.5,20.6,Math.PI,'genou');S.P=loc(0.3,21);
+   const g=new T.Group(),mt=new T.MeshStandardMaterial({color:0x26292b,roughness:0.6});g.add(new T.Mesh(new T.BoxGeometry(0.34,0.1,0.34),mt));S.hel=[];
+   [[1,1],[1,-1],[-1,1],[-1,-1]].forEach(q=>{const b=new T.Mesh(new T.BoxGeometry(0.5,0.03,0.05),mt);b.position.set(q[0]*0.3,0.02,q[1]*0.3);b.rotation.y=q[0]*q[1]*0.785;g.add(b);const h=new T.Mesh(new T.CylinderGeometry(0.2,0.2,0.01,10),new T.MeshBasicMaterial({color:0x8c9094,transparent:true,opacity:0.35}));h.position.set(q[0]*0.47,0.07,q[1]*0.47);g.add(h);});
+   g.traverse(n=>{n.userData.chaleur=0.6;});g.position.set(S.P[0],S.P[1]+26,S.P[2]);scene.add(g);S.G.push(g);S.dr=g;etiquette('Drone',[S.P[0],S.P[1]+27.5,S.P[2]]);},
+ jouer(S){const P=S.P;FX.after(2.5,()=>lancer([P[0],P[1]+25.7,P[2]],[P[0],P[1]+0.05,P[2]],2.3,0,p=>{scene.remove(p.m);FX.explosion(P,0.7,{radius:5});FX.ring(P,15,0xe58a2e,3.2);etiquette('5 m',loc(-4.5,21,0.3),3.2);etiquette('15 m',loc(-14.7,21,0.3),3.2);FX.after(0.1,()=>{pose(S.U[2],'mort');pose(S.U[3],'mort');});}));},
+ tic(S,dt){S.dr.position.x=S.P[0]+Math.sin(S.t*0.9)*0.25;S.dr.position.z=S.P[2]+Math.cos(S.t*0.7)*0.25;S.dr.rotation.y+=dt*0.2;}},
+{id:'piste',cat:'mob',nom:'Véhicule sur piste',duree:11,veh:['vl'],cam:[2.45,0.22,46,0,2],
+ info:{Signature:'Le panache se voit de loin et donne l\'axe et l\'allure',Gêne:'Le véhicule suivant roule dans la poussière du premier',Réglage:'Dense sur piste sèche, nul sur route ou sol humide'},
+ monter(S){S.v=vehicule('vl',-48,3,Math.PI/2);flecheVent(-6,-12);S.acc=0;},
+ tic(S,dt){const x=-48+(S.t%11)*9,p=loc(x,3),r=S.v.racine;r.position.set(p[0],p[1],p[2]);S.v.E.roule=9;S.acc+=dt;while(S.acc>0.045){S.acc-=0.045;const q=Math.random()<0.5?1:-1,b=loc(x-1.9,3+q*0.85),v=dirL(-rnd(1,3),q*rnd(0.2,1.2));FX.poussiere(b,{v:[v[0],0,v[1]],n:1,t:1.1});}}},
+{id:'poser',cat:'mob',nom:'Poser d\'hélicoptère',duree:27,veh:['helo'],cam:[-2.3,0.22,66,0,0],
+ info:{Phénomène:'Près du sol, le souffle du rotor soulève un anneau de poussière qui s\'élargit jusqu\'au poser',Conséquences:'Visibilité coupée quelques secondes pour l\'équipage et les débarqués ; zone de poser signalée de loin',Réglage:'Fort sur sable ou terre sèche, faible sur herbe',Balisage:'Fumigène de couleur au vent de la zone, équipe d\'accueil à genou hors du disque rotor'},
+ monter(S){S.v=vehicule('helo',0,2,0);soldat('RAD','ally','std',-16,-8,0.9,'genou');soldat('FUS','ally','std',-18,-6,0.9,'genou');S.P=loc(0,2);S.alt=18;flecheVent(-20,10);},
+ jouer(S){const P=S.P;FX.fumigene(loc(13,-9),{couleur:0x4f9a5a,duree:24,debit:8,t:0.7});S.tenus.push({stop(){}});
+   FX.emit(27,()=>{const f=Math.max(0,1-S.alt/11);return 95*f*f;},()=>{const a=rnd(0,6.283),r0=rnd(2.5,7),sp=rnd(5,11);FX.puff('soft',{p:[P[0]+Math.cos(a)*r0,P[1]+0.25,P[2]+Math.sin(a)*r0],v:[Math.cos(a)*sp,rnd(0.5,2.2),Math.sin(a)*sp],size:0.5,grow:1.45,life:rnd(2.6,4.2),alpha:0.36,fin:0.2,c:lin(Math.random()<0.5?0xb3a17e:0xa39070),drag:1.25,rise:0.7,floor:0.3,sol:true,flat:0.6});});},
+ tic(S,dt){const t=S.t;S.alt=t<7?18*(1-t/7)*(1-t/7):t<19?0:Math.min(40,(t-19)*(t-19)*0.9);S.v.racine.position.y=S.P[1]+S.alt;S.v.E.rotor=1;S.v.E.portes=t>8&&t<18?1:0;}},
+{id:'fusee',cat:'nuit',nom:'Fusée éclairante',duree:34,nuit:true,veh:['pickup'],cam:[-2.4,0.15,96,1,6],
+ info:{Séquence:'Montée, allumage au sommet, descente lente sous parachute',Lecture:'Les ombres s\'allongent à mesure que la fusée descend et dérive',Limite:'Elle éclaire tout le monde, amis compris, et éblouit la vision nocturne',Durée:'Raccourcie ici, à régler sur l\'artifice en dotation'},
+ monter(S){mur(-2,-9.1,2.4);soldat('FUS','ally','std',-2,-10,0,'genou');soldat('CE','ally','std',2,-10.6,0,'genou');soldat('FUS','enemy','std',-5,15,2.6,'repos');soldat('MG','enemy','std',0,18,Math.PI,'repos');soldat('FUS','enemy','std',5,14,-2.5,'genou');vehicule('pickup',10,20,2.2);flecheVent(-18,-4);},
+ jouer(S){FX.after(1.2,()=>{S.tenus.push(FX.fusee(loc(-2,-9.6,1.6),{hauteur:60,duree:24}));});}},
+{id:'ir',cat:'nuit',nom:'Laser et balises infrarouges',duree:1e9,nuit:true,vision:'nocturne',veh:['pickup'],cam:[-2.3,0.26,70,2,6],
+ info:{Principe:'Laser et balises émettent dans l\'infrarouge : invisibles à l\'œil nu, nets en vision nocturne',Laser:'Désigne un objectif ; le trait remonte jusqu\'à celui qui pointe',Balises:'Éclats réguliers au casque pour l\'identification amie',Limite:'Un ennemi équipé de vision nocturne les voit aussi',Essai:'Repasser en vision normale : tout disparaît'},
+ monter(S){mur(-2,-11.1,2.4);const j=soldat('JTAC','ally','fs',-2,-12,0.1,'genou');[[4,-9],[6.2,-10.4],[8.4,-9]].forEach((p,i)=>soldat(i===1?'CE':'FUS','ally','fs',p[0],p[1],0.15,'genou'));
+   const v=vehicule('pickup',2,24,-1.9);soldat('FUS','enemy','std',-1.5,22,Math.PI,'repos');soldat('MG','enemy','std',5.5,23,2.8,'repos');S.T=[v.pos[0],v.pos[1]+1.2,v.pos[2]];
+   S.las=FX.laser(monde(j.bouche),S.T,{largeur:0.03});S.tenus.push(S.las);S.U.slice(0,4).forEach(u=>S.tenus.push(FX.balise([u.x,u.y+(u.post==='genou'?1.45:1.9),u.z])));},
+ tic(S){S.las.set(monde(S.U[0].bouche),S.T);}},
+{id:'lampes',cat:'nuit',nom:'Lumière blanche et marquages',duree:1e9,nuit:true,cam:[-2.2,0.3,60,0,4],
+ info:{'Lampe blanche':'Le cône et la tache se voient de très loin à l\'œil nu : à proscrire hors nécessité',Infrarouge:'À droite, torche et marquage infrarouges : rien à l\'œil nu, tout apparaît en vision nocturne',Marquage:'Bâtons lumineux : balisage d\'un itinéraire ou d\'une zone de poser, couleur fixée par l\'ordre',Essai:'Alterner vision normale et nocturne pour comparer'},
+ monter(S){const a=soldat('FUS','ally','std',-8,-10,0.15,'debout'),b=soldat('FUS','ally','fs',8,-10,-0.15,'debout');mur(-6,12,4.6);mur(7,12,4.6);
+   S.tenus.push(FX.lampe(monde(a.bouche),loc(-6,11.4,0.9)));S.tenus.push(FX.lampe(monde(b.bouche),loc(7,11.4,0.9),{ir:true}));
+   [[-3,-2,0x6dff7a],[-3,3,0x6dff7a],[-3,8,0x6dff7a],[-1,-18,0xff5a4a]].forEach(q=>S.tenus.push(FX.lueur(loc(q[0],q[1],0.12),{couleur:q[2]})));[[3,-2],[3,3],[3,8]].forEach(q=>S.tenus.push(FX.lueur(loc(q[0],q[1],0.12),{ir:true})));
+   etiquette('Lampe blanche',loc(-8,-10,2.3));etiquette('Torche infrarouge',loc(8,-10,2.3));}},
+{id:'thermique',cat:'nuit',nom:'Thermique à travers la fumée',duree:1e9,vision:'thermique',veh:['pickup','berline'],cam:[-2.3,0.26,74,0,8],
+ info:{Principe:'La caméra thermique voit la chaleur : corps, moteurs, foyers ressortent en clair, de jour comme de nuit',Fumée:'Un fumigène ordinaire ne l\'arrête presque pas : l\'ennemi derrière l\'écran reste visible',Masques:'Un mur, un talus ou un feuillage épais cachent ; un homme immobile et couvert se confond avec le sol',Essai:'Repasser en vision normale : l\'écran de fumée cache tout'},
+ monter(S){soldat('FUS','ally','std',-2,-12,0,'genou');soldat('CE','ally','std',2,-13,0,'genou');[[-5,24],[0,26],[5,25]].forEach((p,i)=>soldat(i===1?'MG':'FUS','enemy','std',p[0],p[1],Math.PI,i===2?'couche':'debout'));
+   mur(12,22,4.6);soldat('FUS','enemy','std',12,23.2,Math.PI,'genou');vehicule('pickup',-12,27,2.2);S.ep=vehicule('berline',-20,12,0.6);flecheVent(-18,-4);},
+ jouer(S){[-9,-3,3,9].forEach(x=>FX.fumigene(loc(x,9),{duree:1e9,debit:10,t:1.3}));S.ep.epave(true);S.tenus.push(FX.feu([S.ep.pos[0],S.ep.pos[1]+0.8,S.ep.pos[2]],{t:1.6}));for(let i=0;i<120;i++)FX.update(0.25);}},
+{id:'libre',cat:'libre',nom:'Effets libres',duree:1e9,veh:['pickup'],cam:[-2.5,0.2,40,0,14],
+ monter(S){soldat('FUS','ally','std',-2.2,0,0,'debout');soldat('MIT','ally','std',0,0,0,'couche');soldat('AT','ally','std',2.4,0,0,'genou');S.v=vehicule('pickup',6,44,1.9);poserMire(loc(0,30));},
+ reset(S){S.v.epave(false);}}];
+/* ---------- conduite d'une scène ---------- */
+function vider(){if(!SC)return;FX.clear();SC.G.forEach(o=>scene.remove(o));SC.proj.forEach(p=>scene.remove(p.m));SC.tags.forEach(t=>t.e.remove());SC=null;mire.visible=false;}
+function ouvrir(id,re){const def=SCENES.find(d=>d.id===id);if(!def||!W)return;if(!re)$('load').style.display='grid';
+  Vehicules.precharger(def.veh||[],()=>{vider();const S=SC={def,G:[],U:[],V:[],tags:[],los:[],proj:[],tenus:[],t:0,live:''};
+    if(!re){$('heure').value=M.heure=def.nuit?23:10;heureTxt();$('vision').value=def.vision||'normale';$('vision').onchange();}$('teinte').hidden=$('teinteLab').hidden=!def.teinte;
+    def.monter(S);
+    if(!re){const c=def.cam,ox=Math.sin(c[0])*Math.cos(c[1]),oz=Math.cos(c[0])*Math.cos(c[1]),w=dirL(ox,oz),t=loc(c[3],c[4]);cible.set(t[0],0,t[2]);az=Math.atan2(w[1],w[0]);el=c[1]+0.04;dist=c[2]*0.66;cy=1.4;placeCam();}
+    if(def.jouer)def.jouer(S);
+    document.querySelectorAll('#liste button[data-s]').forEach(b=>b.classList.toggle('on',b.dataset.s===id));$('hud').firstChild.textContent=def.nom;$('sous').textContent=def.id==='libre'?'cliquer sur le terrain pour viser':'repère : les étiquettes donnent les distances';
+    const K=$('carte');if(def.info){K.innerHTML='<h2>'+def.nom+'</h2><dl>'+Object.keys(def.info).map(t=>'<dt>'+t+'</dt><dd>'+def.info[t]+'</dd>').join('')+'</dl><p id="direct"></p>';K.hidden=false;}else K.hidden=true;
+    try{history.replaceState(null,'','#'+id);}catch(e){}$('load').style.display='none';});}
+/* ---------- effets libres ---------- */
+const mire=new T.Mesh(new T.RingGeometry(0.55,0.7,40),new T.MeshBasicMaterial({color:0xe3b23c,transparent:true,opacity:0.8,depthTest:false,side:T.DoubleSide}));mire.rotation.x=-Math.PI/2;mire.renderOrder=20;mire.layers.set(1);mire.visible=false;scene.add(mire);
+function poserMire(p){PV[0]=p[0];PV[2]=p[2];PV[1]=sol(p[0],p[2]);mire.position.set(p[0],PV[1]+0.12,p[2]);mire.visible=true;if(SC)SC.U.forEach(u=>face(u,PV));}
+function viser(e){const r=cv.getBoundingClientRect(),v=new T.Vector3((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1,0.5).unproject(cam).sub(cam.position).normalize(),p=cam.position;
+  for(let t=1;t<900;t+=Math.max(0.5,t*0.012)){const x=p.x+v.x*t,y=p.y+v.y*t,z=p.z+v.z*t;if(Math.abs(x)>316||Math.abs(z)>316)return;if(y<sol(x,z)){poserMire([x,0,z]);return;}}}
 function eauProche(){let best=null,bd=1e9;const N=321;for(let j=4;j<N-4;j+=2)for(let i=4;i<N-4;i+=2){const k=j*N+i;if(W.WL[k]<-1e8||W.WL[k]<W.H[k]+0.25)continue;const x=-320+i*2,z=-320+j*2,d=Math.hypot(x-O.x,z-O.z);if(d<bd){bd=d;best=[x,W.WL[k],z];}}return best;}
-const TENUS={};
-function tenu(id,creer){if(TENUS[id]){[].concat(TENUS[id]).forEach(h=>h.stop());delete TENUS[id];return false;}TENUS[id]=creer();return true;}
-const pv=(dy)=>[PV[0],PV[1]+(dy||0),PV[2]];
-const EFFETS=[
+const TEN={};function tenu(id,creer){if(TEN[id]&&TEN[id].sc===SC){[].concat(TEN[id].h).forEach(h=>h.stop());delete TEN[id];return false;}TEN[id]={sc:SC,h:creer()};return true;}
+const pv=dy=>[PV[0],PV[1]+(dy||0),PV[2]],visePV=()=>({p:[PV[0]+rnd(-0.5,0.5),PV[1]+0.03,PV[2]+rnd(-0.5,0.5)],s:'sol'});
+const LIBRES=[
  ['Explosions'],
- ['grenade','Grenade','0,6',()=>FX.explosion(pv(),0.6)],['roquetteImpact','Roquette','1',()=>FX.explosion(pv(),1)],['mortier','Mortier','1,5',()=>FX.explosion(pv(),1.5)],
- ['obus','Obus','2,2',()=>FX.explosion(pv(),2.2,{long:true})],['charge','Charge lourde','3,6',()=>FX.explosion(pv(),3.6,{long:true})],
- ['vehicule','Pick-up touché','',()=>{if(!PICK)return;const p=PICK.pos;FX.explosion([p[0],p[1]+0.9,p[2]],1.3,{type:'vehicule',dirt:false});PICK.epave(true);if(!pickFeu)pickFeu=FX.feu([p[0],p[1]+1.1,p[2]],{t:2.2});}],
+ ['grenade','Grenade','0,6',()=>FX.explosion(pv(),0.6)],['roquetteImpact','Roquette','1',()=>FX.explosion(pv(),1)],['mortierL','Mortier','1,5',()=>FX.explosion(pv(),1.5)],['obus','Obus','2,2',()=>FX.explosion(pv(),2.2,{long:true})],['charge','Charge lourde','3,6',()=>FX.explosion(pv(),3.6,{long:true})],
+ ['vehicule','Pick-up touché','',()=>{const k=SC.v,p=k.pos;FX.explosion([p[0],p[1]+0.9,p[2]],1.3,{type:'vehicule',dirt:false});if(!k.detruit)detruire(k,2.2);}],
  ['eau','Dans l\'eau','',()=>{const e=eauProche();if(!e){$('sous').textContent='pas d\'eau sur ce terrain';return;}FX.explosion(e,1.5,{type:'eau'});cible.set(e[0],0,e[2]);dist=40;placeCam();}],
- ['air','En l\'air','',()=>FX.explosion(pv(9),1.4,{type:'air'})],['eclair','Grenade assourdissante','',()=>FX.eclair(pv())],
+ ['air','En l\'air','',()=>FX.explosion(pv(9),1.4,{type:'air'})],['eclair','Grenade assourdissante','',()=>FX.eclair(pv())],['incendiaireL','Grenade incendiaire','',()=>FX.incendiaire(pv())],
+ ['mineL','Mine à effet dirigé','',()=>{const d=dirL(0,1);FX.mine(pv(0.3),[d[0],0,d[1]]);}],
  ['Tir'],
- ['coup','Coup par coup','',()=>coup(TIREURS[0])],['rafale','Rafale','',()=>rafale(TIREURS[0],5,0.09,1)],['mitrailleuse','Mitrailleuse','',()=>rafale(TIREURS[1],26,0.075,1.5)],
- ['lance','Lance-roquettes','',roquette],['impactTerre','Impacts dans la terre','',()=>{for(let i=0;i<8;i++)FX.after(i*0.07,()=>FX.impact([PV[0]+rnd(-2,2),0,PV[2]+rnd(-2,2)].map((v,k,a)=>k===1?sol(a[0],a[2])+0.03:v)));}],
+ ['coup','Coup par coup','',()=>coup(SC.U[0],visePV().p,{surf:'sol'})],['rafale','Rafale','',()=>rafale(SC.U[0],0,5,0.09,visePV)],['mitrailleuse','Mitrailleuse','',()=>rafale(SC.U[1],0,26,0.075,visePV,1.5)],
+ ['lance','Lance-roquettes','',()=>roquette(SC.U[2],pv(0.3),{s:1})],['canonL','Départ de canon','',()=>{const d=dirL(0,1);FX.canon(pv(2.2),[d[0],0,d[1]],{t:1.3});}],
+ ['impactTerre','Impacts dans la terre','',()=>{for(let i=0;i<8;i++)FX.after(i*0.07,()=>{const x=PV[0]+rnd(-2,2),z=PV[2]+rnd(-2,2);FX.impact([x,sol(x,z)+0.03,z]);});}],
  ['impactDur','Impacts sur du dur','',()=>{for(let i=0;i<8;i++)FX.after(i*0.07,()=>FX.impact([PV[0]+rnd(-1,1),PV[1]+rnd(0.2,1.2),PV[2]+rnd(-1,1)],{dur:true}));}],
  ['Feu'],
  ['camp','Feu de camp','tenu',()=>tenu('camp',()=>FX.feu(pv(),{t:1}))],['incendie','Incendie','tenu',()=>tenu('incendie',()=>FX.feu(pv(),{t:4}))],
  ['Fumée et poussière'],
- ['fBlanc','Fumigène blanc','',()=>FX.fumigene(pv())],['fRouge','Fumigène rouge','',()=>FX.fumigene(pv(),{couleur:0xc23b2e})],['fVert','Fumigène vert','',()=>FX.fumigene(pv(),{couleur:0x4f9a54})],
- ['fJaune','Fumigène jaune','',()=>FX.fumigene(pv(),{couleur:0xd9b730})],['fViolet','Fumigène violet','',()=>FX.fumigene(pv(),{couleur:0x8a57a8})],
- ['ecran','Écran de fumée','',()=>{for(let k=-2;k<=2;k++){const x=PV[0]-O.d[1]*k*7,z=PV[2]+O.d[0]*k*7;FX.after((k+2)*0.3,()=>FX.fumigene([x,sol(x,z),z],{t:1.25,debit:11}));}}],
- ['roues','Poussière de roues','',()=>{for(let i=0;i<40;i++)FX.after(i*0.05,()=>{const x=PV[0]+O.d[1]*(i-20)*0.6,z=PV[2]-O.d[0]*(i-20)*0.6;FX.poussiere([x,sol(x,z),z],{v:[-O.d[1]*2,0,O.d[0]*2]});});}],
+ ['fBlanc','Fumigène blanc','',()=>FX.fumigene(pv())],['fRouge','Fumigène rouge','',()=>FX.fumigene(pv(),{couleur:0xc23b2e})],['fVert','Fumigène vert','',()=>FX.fumigene(pv(),{couleur:0x4f9a54})],['fJaune','Fumigène jaune','',()=>FX.fumigene(pv(),{couleur:0xd9b730})],['fViolet','Fumigène violet','',()=>FX.fumigene(pv(),{couleur:0x8a57a8})],
+ ['gaz','Nuage lourd','',()=>FX.fumigene(pv(),{couleur:0xb9bb4e,lourd:true,t:1.2})],
+ ['roues','Poussière de roues','',()=>{for(let i=0;i<40;i++)FX.after(i*0.05,()=>{const b=dirL((i-20)*0.6,0),x=PV[0]+b[0],z=PV[2]+b[1],v=dirL(-2,0);FX.poussiere([x,sol(x,z),z],{v:[v[0],0,v[1]]});});}],
  ['rotor','Souffle de rotor','tenu',()=>tenu('rotor',()=>FX.souffle(pv(),7))],
- ['Fusées'],
- ['eclairante','Fusée éclairante','',()=>FX.fusee([O.x,sol(O.x,O.z)+1.5,O.z])],['fuseeR','Fusée rouge','',()=>FX.fusee([O.x,sol(O.x,O.z)+1.5,O.z],{couleur:0xff3a2a})],['fuseeV','Fusée verte','',()=>FX.fusee([O.x,sol(O.x,O.z)+1.5,O.z],{couleur:0x4dff6a})],
+ ['Fusées et lumières'],
+ ['eclairante','Fusée éclairante','',()=>FX.fusee(loc(0,0,1.5))],['fuseeR','Fusée rouge','',()=>FX.fusee(loc(0,0,1.5),{couleur:0xff3a2a})],['fuseeV','Fusée verte','',()=>FX.fusee(loc(0,0,1.5),{couleur:0x4dff6a})],
+ ['lampeL','Lampe blanche','tenu',()=>tenu('lampeL',()=>{const h=FX.lampe([0,0,0],[0,0,1]);h.suivi=1;return h;})],['baton','Bâton lumineux','tenu',()=>tenu('baton',()=>FX.lueur(pv(0.12)))],
  ['Infrarouge'],
- ['lasers','Lasers de visée','tenu',()=>{const on=!TIREURS[0].laser;TIREURS.forEach(u=>{if(on)u.laser=FX.laser([0,0,0],[0,0,1]);else{u.laser.stop();u.laser=null;}});if(on&&V.mode!=='nocturne')$('sous').textContent='lasers allumés : passer en vision nocturne pour les voir';return on;}],
- ['balises','Balises amies','tenu',()=>{const on=!TIREURS[0].balise;TIREURS.forEach(u=>{if(on)u.balise=FX.balise([u.x,sol(u.x,u.z)+2.1,u.z]);else{u.balise.stop();u.balise=null;}});return on;}],
- ['laserVert','Laser visible','tenu',()=>tenu('laserVert',()=>{const h=FX.laser([0,0,0],[0,0,1],{visible:true});h.suivi=true;return h;})],
+ ['lasers','Lasers de visée','tenu',()=>tenu('lasers',()=>SC.U.map(u=>{const h=FX.laser([0,0,0],[0,0,1]);h.suivi=u;return h;}))],
+ ['balises','Balises amies','tenu',()=>tenu('balises',()=>SC.U.map(u=>FX.balise([u.x,u.y+(u.post==='couche'?0.5:u.post==='genou'?1.45:1.9),u.z])))],
+ ['torche','Torche infrarouge','tenu',()=>tenu('torche',()=>{const h=FX.lampe([0,0,0],[0,0,1],{ir:true});h.suivi=1;return h;})],
+ ['laserVert','Laser visible','tenu',()=>tenu('laserVert',()=>{const h=FX.laser([0,0,0],[0,0,1],{visible:true});h.suivi=SC.U[0];return h;})],
  ['Divers'],
- ['effacer','Tout effacer','',()=>{FX.clear();for(const k in TENUS)delete TENUS[k];TIREURS.forEach(u=>{u.laser=u.balise=null;u.tir=0;});pickFeu=null;if(PICK)PICK.epave(false);document.querySelectorAll('.liste button.on').forEach(b=>b.classList.remove('on'));}]];
+ ['effacer','Tout effacer','',()=>{FX.clear();for(const k in TEN)delete TEN[k];if(SC.v)SC.v.epave(false);document.querySelectorAll('.liste button.tenu.on').forEach(b=>b.classList.remove('on'));}]];
 const ACT={};
-(function(){const L=$('liste');EFFETS.forEach(e=>{if(e.length===1){const h=document.createElement('h3');h.textContent=e[0];L.appendChild(h);return;}
-  const b=document.createElement('button');b.innerHTML=e[1]+(e[2]&&e[2]!=='tenu'?'<i>taille '+e[2]+'</i>':e[2]==='tenu'?'<i>marche / arrêt</i>':'');if(e[2]==='tenu')b.classList.add('tenu');
-  ACT[e[0]]=()=>{const r=e[3]();if(e[2]==='tenu')b.classList.toggle('on',r!==false&&!!r);};b.onclick=ACT[e[0]];L.appendChild(b);});})();
+(function(){const Lz=$('liste');CATS.forEach(c=>{const h=document.createElement('h3');h.textContent=c[1];Lz.appendChild(h);SCENES.filter(s=>s.cat===c[0]).forEach(s=>{const b=document.createElement('button');b.dataset.s=s.id;b.textContent=s.nom;b.onclick=()=>ouvrir(s.id);Lz.appendChild(b);});});
+  const hl=document.createElement('h3');hl.className='libre';hl.textContent='Effets libres, au point visé';Lz.appendChild(hl);const bl=document.createElement('button');bl.dataset.s='libre';bl.textContent='Ouvrir le terrain libre';bl.onclick=()=>ouvrir('libre');Lz.appendChild(bl);
+  LIBRES.forEach(e=>{if(e.length===1){const h=document.createElement('h3');h.textContent=e[0];Lz.appendChild(h);return;}
+    const b=document.createElement('button');b.innerHTML=e[1]+(e[2]&&e[2]!=='tenu'?'<i>taille '+e[2]+'</i>':e[2]==='tenu'?'<i>marche / arrêt</i>':'');if(e[2]==='tenu')b.classList.add('tenu');
+    const go=()=>{const r=e[3]();if(e[2]==='tenu')b.classList.toggle('on',!!r);};ACT[e[0]]=()=>{if(!SC||SC.def.id!=='libre'){ouvrir('libre');setTimeout(go,60);}else go();};b.onclick=ACT[e[0]];Lz.appendChild(b);});})();
 /* ---------- réglages ---------- */
 function heureTxt(){const h=M.heure%24,m=Math.round((h-Math.floor(h))*60);$('heureTxt').textContent=Math.floor(h)+' h '+(m<10?'0':'')+m;}
 $('heure').oninput=()=>{M.heure=+$('heure').value;heureTxt();};
-$('vent').oninput=()=>{M.vent=+$('vent').value;$('ventTxt').textContent=M.vent<0.2?'calme':M.vent<0.8?'léger':M.vent<1.6?'modéré':M.vent<2.4?'fort':'tempête';};
+$('vent').oninput=()=>{M.vent=+$('vent').value;$('ventTxt').textContent=M.vent<0.2?'calme':M.vent<0.8?'léger':M.vent<1.6?'modéré':M.vent<2.4?'fort':'tempête';if(SC&&SC.fleche)SC.fleche.scale.x=0.4+0.6*M.vent;};
 $('vision').onchange=()=>{const v=$('vision').value.split('-');V.mode=v[0];V.phosphore=v[1]==='blanc'?'blanc':'vert';V.palette=v[1]||'blanc';};
+$('ralenti').onclick=()=>{VIT=VIT===1?0.25:1;$('ralenti').textContent='Ralenti : '+(VIT===1?'non':'oui');$('ralenti').classList.toggle('on',VIT!==1);};$('rejouer').onclick=()=>{if(SC)ouvrir(SC.def.id,true);};
 /* ---------- boucle ---------- */
 const horloge=new T.Clock();let arret=false;
-function avance(dt){TIREURS.forEach(u=>{u.mixer.update(dt);
-    if(u.tir>0){u.tt-=dt;u.feu.setEffectiveWeight(1);u.base.setEffectiveWeight(0);while(u.tir>0&&u.tt<=0){coup(u,u.taille);u.tir--;u.tt+=u.cad;}}else{u.feu.setEffectiveWeight(0);u.base.setEffectiveWeight(1);}
-    if(u.laser&&u.bouche){const a=monde(u.bouche);u.laser.set(a,[PV[0],PV[1]+0.4,PV[2]]);}});
-  const lv=TENUS.laserVert;if(lv&&TIREURS[0]&&TIREURS[0].bouche)lv.set(monde(TIREURS[0].bouche),[PV[0],PV[1]+0.4,PV[2]]);
-  if(PICK)PICK.maj(dt,{});
+function avance(dt){const S=SC;if(S){S.t+=dt;if(S.t>=S.def.duree){ouvrir(S.def.id,true);return;}
+    S.U.forEach(u=>{u.mixer.update(dt);if(u.flam>0){u.flam-=dt;if(u.flam<=0&&u.kit.flamme)u.kit.flamme.visible=false;}
+      if(u.post!=='mort'){u.chaud=Math.max(0,u.chaud-dt);const f=u.tirs[u.post];if(f){const w=u.chaud>0?1:0;f.setEffectiveWeight(w);u.act[u.post].setEffectiveWeight(1-w);}}});
+    S.V.forEach(k=>k.maj(dt,k.E));
+    for(let i=S.proj.length-1;i>=0;i--){const p=S.proj[i];if(p.fin)continue;p.t+=dt;const u=Math.min(1,p.t/p.T);p.m.position.lerpVectors(p.a,p.b,u);p.m.position.y+=4*p.h*u*(1-u);p.m.rotation.x+=dt*9;p.m.rotation.z+=dt*5;if(u>=1){p.fin=true;if(p.cb)p.cb(p);}}
+    if(S.def.tic)S.def.tic(S,dt);
+    S.tags=S.tags.filter(t=>{if(!t.vie)return true;t.age+=dt;if(t.age<t.vie)return true;t.e.remove();return false;});
+    if(S.def.id==='libre'){for(const k in TEN){[].concat(TEN[k].h).forEach(h=>{if(!h.suivi)return;const u=h.suivi===1?S.U[0]:h.suivi;if(u.bouche)h.set(monde(u.bouche),[PV[0],PV[1]+0.4,PV[2]]);});}}}
+  const w=dirL(VENT[0],VENT[1]);FX.wind.set(w[0]*M.vent,0,w[1]*M.vent);
   M.maj(dt,cible);sun.position.copy(cible).addScaledVector(M.soleil,420);sun.target.position.copy(cible);
-  FX.wind.set(1.3*M.vent,0,0.35*M.vent);FX.lumiere(M.soleil,sun.color,sun.intensity,hemi.color,hemi.intensity);FX.update(dt);}
-function image(){V.jour=M.jour;V.soleil.copy(M.soleil);V.rendre(scene,cam);}
-function boucle(){const dt=Math.min(0.05,horloge.getDelta());if(!arret&&W){avance(dt);image();}requestAnimationFrame(boucle);}
+  FX.lumiere(M.soleil,sun.color,sun.intensity,hemi.color,hemi.intensity);FX.update(dt);}
+const _p=new T.Vector3();
+function image(){V.jour=M.jour;V.soleil.copy(M.soleil);V.rendre(scene,cam);
+  if(SC){const r=cv.getBoundingClientRect();SC.tags.forEach(t=>{_p.copy(t.p).project(cam);t.e.style.left=(r.left+(_p.x+1)/2*r.width)+'px';t.e.style.top=(r.top+(1-_p.y)/2*r.height)+'px';t.e.style.display=_p.z<1&&Math.abs(_p.x)<1.05&&Math.abs(_p.y)<1.05?'':'none';});
+    const d=$('direct');if(d&&d.textContent!==SC.live)d.textContent=SC.live;}}
+function boucle(){const dt=Math.min(0.05,horloge.getDelta())*VIT;if(!arret&&W){avance(dt);image();}requestAnimationFrame(boucle);}
 taille();heureTxt();
-let reste=3;const pret=()=>{if(--reste)return;W=M.generer('campagne',+((location.hash||'').match(/\d+/)||[7])[0]);installer();$('load').style.display='none';boucle();};
-Paysage.charger(pret);Vehicules.precharger(['pickup'],pret);
+let reste=2;const pret=()=>{if(--reste)return;const h=(location.hash||'').slice(1);W=Paysage.generer('campagne',7);choisirPlace();degager();M.construire(W);ouvrir(SCENES.find(s=>s.id===h)?h:'ecran');boucle();};
+Paysage.charger(pret);
 new T.GLTFLoader().load('lib/soldat_kit.glb',gl=>{const clips={};gl.animations.forEach(a=>clips[a.name]=a);MODEL={tpl:gl.scene,clips};pret();});
 /* essais : arrêt de la boucle, avance pas à pas, une image à la demande */
-window.__fx={FX,V,M,ACT,TIREURS:()=>TIREURS,PV,O,poserMire,arret:b=>{arret=b;},pas:(dt,n)=>{for(let i=0;i<n;i++)avance(dt);},image,vue:(a,e,d,x,z)=>{az=a;el=e;dist=d;if(x!=null){cible.x=x;cible.z=z;}placeCam();},cible,heure:h=>{M.heure=h;},vision:v=>{$('vision').value=v;$('vision').onchange();},eauProche};
+window.__fx={FX,V,M,ACT,SCENES,SC:()=>SC,O,PV,ouvrir,loc,arret:b=>{arret=b;},pas:(dt,n)=>{for(let i=0;i<n;i++)avance(dt);},image,vue:(a,e,d,x,z)=>{az=a;el=e;dist=d;if(x!=null){cible.x=x;cible.z=z;}placeCam();},heure:h=>{M.heure=h;$('heure').value=h;heureTxt();},vision:v=>{$('vision').value=v;$('vision').onchange();}};
 </script>
 </body></html>
