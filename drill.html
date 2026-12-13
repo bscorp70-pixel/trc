@@ -58,6 +58,10 @@ h1{font-family:var(--cond);font-weight:700;font-size:34px;line-height:1;margin:6
 .opts{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;align-items:center}
 .opts .lab{font-size:13px;color:var(--muted)}
 .seg3{display:flex;border:1px solid var(--line)}
+body.classique .t-pay,body.paysage .t-cl{display:none}
+.milieu{margin-bottom:10px}
+.sel{background:var(--panel2);color:var(--ink);border:1px solid var(--line);font:inherit;font-size:13px;padding:5px 8px;min-width:0}
+.autre{margin:10px 0 0;font-size:12.5px}.autre a{color:var(--muted)}
 .seg3 button{flex:1;font-family:var(--cond);font-size:14px;background:transparent;color:var(--muted);border:0;padding:6px 8px;cursor:pointer}
 .seg3 button+button{border-left:1px solid var(--line)}
 .seg3 button.on{background:var(--panel2);color:var(--ink);box-shadow:inset 0 -2px 0 var(--accent)}
@@ -116,8 +120,10 @@ h1{font-family:var(--cond);font-weight:700;font-size:34px;line-height:1;margin:6
       </div>
       <div class="roster"><h2>Fonctions</h2><div class="roles" id="roles"></div></div>
       <div class="roster"><h2>Terrain</h2>
+        <div class="seg3 t-pay milieu" id="milieuSel"><button data-v="campagne" class="on">Campagne</button><button data-v="montagne">Montagne</button><button data-v="desert">Désert</button></div>
         <div class="seedrow"><input id="seedInput" type="number" min="1" aria-label="Numéro de terrain"><button id="loadSeed">Charger</button><button id="newSeed" class="prim">Nouveau terrain</button></div>
         <div class="share"><button id="copyLink" type="button">Copier le lien de ce terrain</button><span class="ok" id="copyOk" hidden>copié</span></div>
+        <p class="autre"><a id="autreTerrain" href="#"></a></p>
       </div>
       <div class="roster"><h2>Affichage</h2>
         <div class="opts">
@@ -127,7 +133,9 @@ h1{font-family:var(--cond);font-weight:700;font-size:34px;line-height:1;margin:6
           <span class="lab">Pions</span><div class="seg3" id="sizeSel"><button data-v="1">Réels</button><button data-v="1.8" class="on">Grossis</button><button data-v="2.6">Très grossis</button></div>
           <span class="lab">Caméra</span><div class="seg3" id="camSel"><button data-v="auto" class="on">Guidée</button><button data-v="free">Libre</button><button data-v="vol">Vol libre</button></div>
           <span class="lab">Vue</span><div class="seg3" id="viewSel"><button data-v="3d" class="on">Terrain</button><button data-v="carte">Carte</button></div>
-          <span class="lab">Ambiance</span><div class="seg3" id="ambSel"><button data-v="jour" class="on">Jour</button><button data-v="neige">Neige</button><button data-v="nuit">Nuit</button></div>
+          <span class="lab t-cl">Ambiance</span><div class="seg3 t-cl" id="ambSel"><button data-v="jour" class="on">Jour</button><button data-v="neige">Neige</button><button data-v="nuit">Nuit</button></div>
+          <span class="lab t-pay">Heure</span><div class="seg3 t-pay" id="heureSel"><button data-v="aube">Aube</button><button data-v="jour" class="on">Jour</button><button data-v="soir">Soir</button><button data-v="nuit">Nuit</button></div>
+          <span class="lab t-pay">Météo</span><select class="sel t-pay" id="meteoSel" aria-label="Météo"><option value="clair">Ciel clair</option><option value="nuageux">Couvert</option><option value="brume">Brume</option><option value="pluie">Pluie</option><option value="neige">Neige</option><option value="sable">Vent de sable</option></select>
           <span class="lab">Tenue</span><div class="seg3" id="varSel"><button data-v="std" class="on">Standard</button><button data-v="neige">Neige</button><button data-v="nrbc">NRBC</button><button data-v="fs">FS</button></div>
           <span class="lab">Couleurs</span><div class="seg3" id="palSel"><button data-v="lisible" class="on">Lisibles</button><button data-v="realiste">Réalistes</button></div>
           <span class="lab">Ombres</span><div class="seg3" id="shSel"><button data-v="1" class="on">Oui</button><button data-v="0">Non</button></div>
@@ -150,20 +158,24 @@ h1{font-family:var(--cond);font-weight:700;font-size:34px;line-height:1;margin:6
   var d=CATALOGUE[key];
   document.title=d.title+' · terrain aléatoire';
   document.getElementById('h1').textContent=d.h1;
-  document.getElementById('note').textContent=d.note+" Le numéro de terrain permet de rejouer exactement la même carte. La vue Carte montre le même terrain à plat, avec courbes de niveau et quadrillage ; l'ambiance change la lumière et l'enneigement, pas le déroulé. Schéma pédagogique.";
+  document.getElementById('note').textContent=d.note+" Le milieu et le numéro de terrain permettent de rejouer exactement la même carte. La vue Carte montre le même terrain à plat, avec courbes de niveau et quadrillage ; l'heure et la météo changent la lumière, pas le déroulé. Schéma pédagogique.";
   document.getElementById('routeLbl').textContent=d.route;
   document.getElementById('view').setAttribute('aria-label',d.aria);
   document.getElementById('copyLink').onclick=function(){
-    var u=location.origin+location.pathname+'?d='+key+(location.hash||'');
+    var u=location.origin+location.pathname+'?d='+key+(classique?'&terrain=classique':'')+(location.hash||'');
     var ok=document.getElementById('copyOk');
     var done=function(){ok.hidden=false;setTimeout(function(){ok.hidden=true;},2000);};
     if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(u).then(done,function(){prompt('Lien :',u);});
     else prompt('Lien :',u);};
   window.SOLDIER_GEAR_RAW=true;
   /* ordre d'exécution garanti par async=false ; le scénario passe avant le moteur */
+  var classique=/[?&]terrain=classique/.test(location.search);
+  document.body.classList.add(classique?'classique':'paysage');
+  (function(){var l=document.getElementById('autreTerrain');l.textContent=classique?'Revenir aux nouveaux paysages':'Ancien terrain (bocage d\'origine)';
+    l.href='drill.html?d='+key+(classique?'':'&terrain=classique');})();
   var files=['lib/three.min.js','lib/GLTFLoader.js','lib/SkeletonUtils.js','lib/structures.js',
-             'lib/kit.js','lib/vehicules.js','lib/fx.js',
-             'drills/'+d.file,'lib/engine.js'];
+             'lib/kit.js','lib/vehicules.js','lib/fx.js','lib/paysage.js',
+             'drills/'+d.file,classique?'lib/engine-classique.js':'lib/engine.js'];
   files.forEach(function(f){var s=document.createElement('script');s.src=f;s.async=false;
     s.onerror=function(){var l=document.getElementById('loading');l.hidden=false;
       l.textContent='Fichier introuvable : '+f;};
