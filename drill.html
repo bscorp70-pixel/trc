@@ -162,7 +162,7 @@ h1{font-family:var(--cond);font-weight:700;font-size:34px;line-height:1;margin:6
   window.SOLDIER_GEAR_RAW=true;
   /* ordre d'exécution garanti par async=false ; le scénario passe avant le moteur */
   var files=['lib/three.min.js','lib/GLTFLoader.js','lib/SkeletonUtils.js','lib/structures.js',
-             'lib/gear.js','lib/vehicles.js','lib/fx.js','lib/soldier-model.js',
+             'lib/kit.js','lib/vehicules.js','lib/fx.js',
              'drills/'+d.file,'lib/engine.js'];
   files.forEach(function(f){var s=document.createElement('script');s.src=f;s.async=false;
     s.onerror=function(){var l=document.getElementById('loading');l.hidden=false;
