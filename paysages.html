@@ -111,7 +111,7 @@ const NOMS={campagne:'Campagne tempérée',montagne:'Montagne et neige',desert:'
 function generer(){const milieu=$('milieu').value,g=Math.max(1,parseInt($('graine').value,10)||1);$('load').style.display='grid';
   setTimeout(()=>{const W=M.generer(milieu,g);cible.set(W.foyer.x,0,W.foyer.z);dist=milieu==='montagne'?190:140;el=0.26;placeCam();
     $('hud').innerHTML=NOMS[milieu]+'<small>terrain n° '+g+'</small>';
-    $('fiche').innerHTML='Carte de <b>640 m</b> de côté · dénivelé <b>'+W.infos.denivele+' m</b><br><b>'+W.infos.arbres+'</b> arbres · <b>'+W.infos.decors+'</b> décors posés<br>Eau : <b>'+W.infos.eau+'</b>';
+    $('fiche').innerHTML='Carte de <b>640 m</b> de côté · dénivelé <b>'+W.infos.denivele+' m</b><br><b>'+W.infos.arbres+'</b> arbres · <b>'+W.infos.decors+'</b> décors posés<br>Relief : <b>'+W.infos.relief+'</b><br>Eau : <b>'+W.infos.eau+'</b><br>Ouvrages : <b>'+W.infos.pistes+'</b> pistes, <b>'+W.infos.ponts+'</b> ponts, <b>'+W.infos.pylones+'</b> pylônes';
     try{history.replaceState(null,'','#'+milieu+'-'+g);}catch(e){} $('load').style.display='none';},30);}
 function heureTxt(){const h=M.heure%24,m=Math.round((h-Math.floor(h))*60);$('heureTxt').textContent=Math.floor(h)+' h '+(m<10?'0':'')+m;}
 $('milieu').onchange=()=>{if($('milieu').value==='montagne'&&$('meteo').value==='sable'){$('meteo').value='clair';M.meteo='clair';}generer();};
